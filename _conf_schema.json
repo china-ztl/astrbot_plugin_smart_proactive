@@ -1,0 +1,355 @@
+{
+  "enabled": {
+    "type": "bool",
+    "default": false,
+    "description": "插件总开关",
+    "hint": "新装默认关闭，建议先配好白名单与角色人设并试跑预览满意后再开启"
+  },
+  "timezone": {
+    "type": "string",
+    "default": "Asia/Shanghai",
+    "description": "本地 IANA 时区",
+    "hint": "用于免打扰时段、跨天统计与约定时间计算，例如 Asia/Shanghai"
+  },
+  "private_allowlist": {
+    "type": "list",
+    "default": [],
+    "description": "私聊白名单 UMO 列表",
+    "hint": "填写完整会话 UMO（例如 aiocqhttp:FriendMessage:123456），推荐在网页控制台直接一键勾选"
+  },
+  "session_overrides": {
+    "type": "text",
+    "default": "{}",
+    "description": "按会话 UMO 独立覆写配置（JSON 对象）",
+    "hint": "可针对单个私聊覆盖开关、冷却间隔、免打扰、人设或模型，建议在网页控制台可视化编辑"
+  },
+  "idle_minutes": {
+    "type": "int",
+    "default": 45,
+    "min": 0,
+    "max": 10080,
+    "description": "日常主动空闲缓冲（分钟）",
+    "hint": "距离双方最后一次发言至少安静多少分钟后，才考虑触发日常主动"
+  },
+  "cooldown_min_minutes": {
+    "type": "int",
+    "default": 180,
+    "min": 1,
+    "max": 43200,
+    "description": "日常主动最短冷却间隔（分钟）",
+    "hint": "两次日常主动尝试之间的最短冷却时间"
+  },
+  "cooldown_max_minutes": {
+    "type": "int",
+    "default": 300,
+    "min": 0,
+    "max": 43200,
+    "description": "日常主动最长随机冷却间隔（分钟）",
+    "hint": "在最短与最长之间随机抽取下次开口窗口；填 0 或小于等于最短间隔则固定使用最短间隔"
+  },
+  "daily_max": {
+    "type": "int",
+    "default": 4,
+    "min": 1,
+    "max": 24,
+    "description": "每日日常主动上限次数",
+    "hint": "仅统计日常主动轨发送次数，对话约定回拨不占用此每日配额"
+  },
+  "max_unanswered": {
+    "type": "int",
+    "default": 3,
+    "min": 1,
+    "max": 10,
+    "description": "连续未回复上限",
+    "hint": "连续主动发消息而对方未回复达到该次数后暂停日常主动；对方回任意消息（含图片、表情包）立即清零"
+  },
+  "quiet_hours": {
+    "type": "string",
+    "default": "23:30-07:30",
+    "description": "免打扰时段（HH:MM-HH:MM）",
+    "hint": "24 小时制且支持跨午夜，留空表示不限制；日常主动严格静默，约定轨按三层精准穿透规则处理"
+  },
+  "dedup_days": {
+    "type": "int",
+    "default": 30,
+    "min": 0,
+    "max": 365,
+    "description": "正文指纹去重天数",
+    "hint": "近 N 天内已发过完全相同内容时自动拦截防复读；0 表示关闭去重"
+  },
+  "night_sleep_mute_enabled": {
+    "type": "bool",
+    "default": true,
+    "description": "开启夜间晚安提前静默",
+    "hint": "免打扰未到但夜间道晚安后，零成本静音日常主动轨至次日免打扰结束（绝不拦明确约定）"
+  },
+  "night_sleep_start_hour": {
+    "type": "int",
+    "default": 20,
+    "min": 18,
+    "max": 23,
+    "description": "夜间晚安识别起始小时",
+    "hint": "24 小时制（18~23），默认 20 点起识别晚安告别，避免白天告别误触发整夜静音"
+  },
+  "night_sleep_grace_minutes": {
+    "type": "int",
+    "default": 10,
+    "min": 0,
+    "max": 60,
+    "description": "晚安收尾宽限分钟数",
+    "hint": "道晚安后此分钟内收到轻收尾词或表情包不误解除静默；超出时长后发消息立刻解除"
+  },
+  "night_sleep_grace_max_msgs": {
+    "type": "int",
+    "default": 3,
+    "min": 0,
+    "max": 10,
+    "description": "晚安收尾宽限最多容忍条数",
+    "hint": "宽限期内最多容忍的轻收尾/表情包条数，超过则认为对方没睡并立刻解除静默"
+  },
+  "commitment_enabled": {
+    "type": "bool",
+    "default": true,
+    "description": "开启对话约定自动提取与到期回拨",
+    "hint": "聊天停顿后增量扫描对话，自动识别明确时间与事件锚定约定并到期自然回拨"
+  },
+  "commitment_sync_debounce_seconds": {
+    "type": "int",
+    "default": 90,
+    "min": 10,
+    "max": 1800,
+    "description": "约定扫描停顿防抖秒数",
+    "hint": "对话停顿多少秒后触发一次增量约定扫描"
+  },
+  "commitment_sync_max_wait_seconds": {
+    "type": "int",
+    "default": 300,
+    "min": 30,
+    "max": 3600,
+    "description": "连续聊天最长等待扫描秒数",
+    "hint": "持续聊天不间断时，最多隔多少秒强制同步一次新增对话约定"
+  },
+  "commitment_hold_hours": {
+    "type": "int",
+    "default": 3,
+    "min": 0,
+    "max": 72,
+    "description": "短程约定静默保护窗（小时）",
+    "hint": "距离下一条待履约约定不超过 N 小时时硬静音日常主动不抢戏（0 表示关闭保护窗）"
+  },
+  "commitment_max_horizon_hours": {
+    "type": "int",
+    "default": 48,
+    "min": 1,
+    "max": 720,
+    "description": "自动提取约定的最长未来时间范围（小时）",
+    "hint": "超过此范围的遥远口头计划不会建为自动约定"
+  },
+  "commitment_forbid_quiet_hours": {
+    "type": "bool",
+    "default": false,
+    "description": "免打扰期间禁止一切约定提醒",
+    "hint": "关闭时允许明确钟点或刚约好的短回拨穿透免打扰，模糊估算约定自动顺延到天亮；开启后免打扰期间全部顺延"
+  },
+  "suppress_future_task": {
+    "type": "bool",
+    "default": true,
+    "description": "请求级屏蔽 AstrBot 内置 future_task 工具",
+    "hint": "仅在已开启约定的私聊会话生效且不污染全局工具表，防止内置定时提醒与约定回拨重复连发"
+  },
+  "role_profile_enabled": {
+    "type": "bool",
+    "default": true,
+    "description": "主动消息携带角色人设",
+    "hint": "开启后优先使用下方角色档案；若尚未配置档案，冷启动自动透传当前会话的 AstrBot 原人格"
+  },
+  "role_profile": {
+    "type": "text",
+    "default": "",
+    "description": "后台角色档案",
+    "hint": "推荐在控制台使用「一键 AI 精炼」生成（省 Token 且不含工具格式噪音），也可直接导入或手写"
+  },
+  "role_profile_source_id": {
+    "type": "string",
+    "default": "",
+    "description": "角色档案来源的 AstrBot 人格 ID",
+    "hint": "用于检测主聊人格是否已切换，通常由控制台自动维护"
+  },
+  "role_profile_source_hash": {
+    "type": "string",
+    "default": "",
+    "description": "导入或提炼时的原人格文本指纹",
+    "hint": "用于检测原人格变更并弹出更新提醒，通常由控制台自动维护"
+  },
+  "persona_extract_target_chars": {
+    "type": "int",
+    "default": 500,
+    "min": 200,
+    "max": 4000,
+    "description": "一键 AI 精炼人设目标字数",
+    "hint": "控制提炼后角色档案的大致篇幅（200~4000 字）"
+  },
+  "persona_extract_provider_id": {
+    "type": "string",
+    "default": "",
+    "_special": "select_provider",
+    "description": "精炼人设所用模型",
+    "hint": "留空则跟随主动消息主模型或会话当前主聊模型"
+  },
+  "style_prompt": {
+    "type": "text",
+    "default": "",
+    "description": "主动开口额外风格补充（可选）",
+    "hint": "可补充称呼偏好、常见口吻或禁忌事项，叠加在角色档案之后生效"
+  },
+  "delivery_mode": {
+    "type": "string",
+    "default": "plain",
+    "options": [
+      "plain",
+      "decorating_hooks",
+      "builtin_tts"
+    ],
+    "description": "输出与语音方式（三选一互斥）",
+    "hint": "plain=纯文字（默认）；decorating_hooks=交给第三方装饰插件加工（表情包/CloneTTS 等）；builtin_tts=使用 AstrBot 自带语音"
+  },
+  "tts_always_send_text": {
+    "type": "bool",
+    "default": true,
+    "description": "自带语音同时发出文字",
+    "hint": "仅在输出方式选 builtin_tts 时生效；关闭则仅发语音气泡"
+  },
+  "write_history": {
+    "type": "bool",
+    "default": true,
+    "description": "将主动消息写回主聊历史",
+    "hint": "仅写入极简时间标记与干净正文，绝不塞入伪造的长系统提示词"
+  },
+  "history_turns": {
+    "type": "int",
+    "default": 16,
+    "min": 0,
+    "max": 50,
+    "description": "主动判定附带的最近对话条数",
+    "hint": "生成主动消息前读取的近期真实对话条数"
+  },
+  "segmentation_enabled": {
+    "type": "bool",
+    "default": true,
+    "description": "主动消息按短句分段气泡发送",
+    "hint": "仅作用于本插件发出的主动消息，绝不干涉平时正常聊天"
+  },
+  "segment_max_bubbles": {
+    "type": "int",
+    "default": 4,
+    "min": 1,
+    "max": 6,
+    "description": "单次主动消息最多气泡条数",
+    "hint": "限制每次主动开口最多拆分成几条短句"
+  },
+  "typing_delay_mode": {
+    "type": "string",
+    "default": "log",
+    "options": [
+      "log",
+      "fixed",
+      "off"
+    ],
+    "description": "主动分段打字停顿模式",
+    "hint": "log=按句长对数自然停顿；fixed=固定使用最短停顿；off=无停顿"
+  },
+  "typing_delay_min": {
+    "type": "float",
+    "default": 1.0,
+    "min": 0.0,
+    "max": 15.0,
+    "description": "主动分段最短停顿秒数",
+    "hint": "两条主动短句气泡之间的最短等待秒数"
+  },
+  "typing_delay_max": {
+    "type": "float",
+    "default": 2.8,
+    "min": 0.0,
+    "max": 20.0,
+    "description": "主动分段最长停顿秒数",
+    "hint": "两条主动短句气泡之间的最长等待秒数"
+  },
+  "interrupt_on_user_msg": {
+    "type": "bool",
+    "default": true,
+    "description": "对方插话立即停止剩余气泡",
+    "hint": "分段停顿中途对方发来任意消息（含图片、语音、表情包）立刻停发后续气泡"
+  },
+  "proactive_provider_id": {
+    "type": "string",
+    "default": "",
+    "_special": "select_provider",
+    "description": "主动消息生成主模型",
+    "hint": "留空则自动跟随当前会话在 AstrBot 中使用的主聊模型"
+  },
+  "proactive_fallback_provider_id": {
+    "type": "string",
+    "default": "",
+    "_special": "select_provider",
+    "description": "主动消息生成备用模型",
+    "hint": "主模型失败或超时时自动降级切换的模型，留空不切换"
+  },
+  "extract_provider_id": {
+    "type": "string",
+    "default": "",
+    "_special": "select_provider",
+    "description": "对话约定提取主模型",
+    "hint": "留空则跟随主动消息主模型或当前主聊模型，可选性价比高的小模型"
+  },
+  "extract_fallback_provider_id": {
+    "type": "string",
+    "default": "",
+    "_special": "select_provider",
+    "description": "对话约定提取备用模型",
+    "hint": "提取主模型失败时的备用模型，留空不切换"
+  },
+  "llm_timeout_seconds": {
+    "type": "int",
+    "default": 60,
+    "min": 10,
+    "max": 300,
+    "description": "单次后台模型调用超时秒数",
+    "hint": "超过该秒数未返回则记为超时并按重试策略处理"
+  },
+  "auto_retries": {
+    "type": "int",
+    "default": 1,
+    "min": 0,
+    "max": 3,
+    "description": "生成失败自动重试次数",
+    "hint": "仅限模型生成/解析失败时自动重试（含切换备用模型），已进入发送阶段绝不重复发送"
+  },
+  "message_retention_days": {
+    "type": "int",
+    "default": 30,
+    "min": 1,
+    "max": 365,
+    "description": "本地对话流水保留天数",
+    "hint": "仅用于约定提取与历史回退的本地流水自动清理天数"
+  },
+  "usage_retention_days": {
+    "type": "int",
+    "default": 30,
+    "min": 0,
+    "max": 365,
+    "description": "Token 与缓存命中日志保留天数",
+    "hint": "0 表示永不自动清理"
+  },
+  "command_prefix": {
+    "type": "string",
+    "default": "",
+    "description": "聊天指令可选防撞车前缀",
+    "hint": "留空为 /主动状态 /主动发送 /主动开关 /约定列表；填写如「智语」则变为 /智语主动状态"
+  },
+  "group_proactive_placeholder": {
+    "type": "bool",
+    "default": false,
+    "description": "群聊主动（筹备中占位开关）",
+    "hint": "首版专注打磨私聊，此开关仅为后续版本占位。待选群聊实现方案备忘：方案 A（推荐）：私聊全功能 + 群聊默认仅沉默破冰，群内约定设为可选开关（默认关），显式开启群约定后仅扫描提到/@机器人的对话段，并同步对该群请求级屏蔽 future_task 防双响；方案 B：群聊默认全量开启约定提取并屏蔽 future_task（功能最全但大群 Token 消耗高且易误抓玩笑话）；方案 C：群聊长期只做沉默破冰，不做群内约定提取。"
+  }
+}
