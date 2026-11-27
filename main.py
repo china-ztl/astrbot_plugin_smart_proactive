@@ -36,16 +36,19 @@ if __package__:
     from .scope_config import (
         PLUGIN_NAME,
         PLUGIN_VERSION,
+        configured_enabled_platforms,
         configured_private_scopes,
         inspect_raw_persona_warnings,
         is_platform_running,
         is_private_scope,
         is_scope_enabled,
+        list_platform_entries,
         load_schema,
         parse_session_overrides,
         resolve_scope_config,
         resolve_zone,
         schema_defaults,
+        scope_platform_id,
         should_suppress_future_task,
         suppress_future_task_locally,
         text_hash,
@@ -70,16 +73,19 @@ else:
     from scope_config import (
         PLUGIN_NAME,
         PLUGIN_VERSION,
+        configured_enabled_platforms,
         configured_private_scopes,
         inspect_raw_persona_warnings,
         is_platform_running,
         is_private_scope,
         is_scope_enabled,
+        list_platform_entries,
         load_schema,
         parse_session_overrides,
         resolve_scope_config,
         resolve_zone,
         schema_defaults,
+        scope_platform_id,
         should_suppress_future_task,
         suppress_future_task_locally,
         text_hash,
@@ -515,14 +521,23 @@ class SmartProactivePlugin(Star):
                 target_on = False
 
             allow = list(configured_private_scopes(root_cfg))
-            if target_on and scope not in allow:
-                allow.append(scope)
-            self.config["private_allowlist"] = allow
-            if target_on and self.config.get("enabled") is not True:
-                self.config["enabled"] = True
+            enabled_bots = list(configured_enabled_platforms(root_cfg))
             ov_entry = dict(overrides.get(scope, {}))
-            ov_entry["enabled"] = target_on
-            overrides[scope] = ov_entry
+            if target_on:
+                if scope not in allow:
+                    allow.append(scope)
+                pid = scope_platform_id(scope)
+                if pid and pid not in enabled_bots:
+                    enabled_bots.append(pid)
+                ov_entry.pop("enabled", None)
+            else:
+                ov_entry["enabled"] = False
+            self.config["private_allowlist"] = allow
+            self.config["enabled_platforms"] = enabled_bots
+            if ov_entry:
+                overrides[scope] = ov_entry
+            else:
+                overrides.pop(scope, None)
             self.config["session_overrides"] = json.dumps(overrides, ensure_ascii=False)
             if hasattr(self.config, "save_config"):
                 self.config.save_config()
@@ -576,7 +591,7 @@ class SmartProactivePlugin(Star):
 
     async def _tick_once(self) -> None:
         root_cfg = self._root_config()
-        if root_cfg.get("enabled") is not True:
+        if not configured_enabled_platforms(root_cfg):
             return
         now_ts = time.time()
         scopes = configured_private_scopes(root_cfg)
@@ -605,15 +620,24 @@ class SmartProactivePlugin(Star):
         pm = getattr(self.context, "provider_manager", None)
         if pm is None:
             return []
+        seen: set[str] = set()
         out: list[dict[str, str]] = []
         for p in getattr(pm, "provider_insts", None) or []:
             with suppress(Exception):
                 meta = p.meta() if hasattr(p, "meta") and callable(p.meta) else None
                 pid = str(getattr(meta, "id", "") or "").strip()
-                model = str(getattr(meta, "model", "") or "").strip()
-                if pid:
-                    out.append({"id": pid, "label": f"{pid} ({model})" if model else pid})
+                if pid and pid not in seen:
+                    seen.add(pid)
+                    out.append({"id": pid, "label": pid})
         return out
+
+    async def _collect_platforms(self, root_cfg: dict[str, Any]) -> list[dict[str, Any]]:
+        allow = configured_private_scopes(root_cfg)
+        with self.storage.connect() as db:
+            local_rows = db.execute("SELECT DISTINCT scope FROM proactive_state UNION SELECT DISTINCT scope FROM chat_messages").fetchall()
+        local_scopes = [str(r[0]) for r in local_rows if r and r[0]]
+        sessions = await discover_known_sessions(self.context, extra_scopes=local_scopes, allowlist=allow)
+        return list_platform_entries(self.context, root_cfg, extra_scopes=[s["scope"] for s in sessions])
 
     async def api_settings_get(self) -> dict[str, Any]:
         root_cfg = self._root_config()
@@ -625,6 +649,7 @@ class SmartProactivePlugin(Star):
                 "defaults": schema_defaults(),
                 "config": root_cfg,
                 "providers": self._list_providers_brief(),
+                "platforms": await self._collect_platforms(root_cfg),
                 "scopes": configured_private_scopes(root_cfg),
             },
         }
@@ -642,7 +667,14 @@ class SmartProactivePlugin(Star):
             self.config[k] = v
         if hasattr(self.config, "save_config"):
             self.config.save_config()
-        return {"status": "ok", "data": {"config": self._root_config()}}
+        updated_cfg = self._root_config()
+        return {
+            "status": "ok",
+            "data": {
+                "config": updated_cfg,
+                "platforms": await self._collect_platforms(updated_cfg),
+            },
+        }
 
     async def api_sessions_list(self) -> dict[str, Any]:
         root_cfg = self._root_config()
@@ -651,7 +683,8 @@ class SmartProactivePlugin(Star):
             local_rows = db.execute("SELECT DISTINCT scope FROM proactive_state UNION SELECT DISTINCT scope FROM chat_messages").fetchall()
         local_scopes = [str(r[0]) for r in local_rows if r and r[0]]
         sessions = await discover_known_sessions(self.context, extra_scopes=local_scopes, allowlist=allow)
-        return {"status": "ok", "data": {"sessions": sessions, "allowlist": allow}}
+        platforms = list_platform_entries(self.context, root_cfg, extra_scopes=[s["scope"] for s in sessions])
+        return {"status": "ok", "data": {"sessions": sessions, "allowlist": allow, "platforms": platforms}}
 
     async def api_radar(self) -> dict[str, Any]:
         root_cfg = self._root_config()

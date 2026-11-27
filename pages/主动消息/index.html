@@ -10,9 +10,11 @@
       --bg: #f5f7fb;
       --card: #ffffff;
       --border: #e2e8f0;
+      --border-strong: #cbd5e1;
       --text: #1e293b;
       --muted: #64748b;
       --primary: #4f46e5;
+      --primary-hover: #4338ca;
       --primary-soft: #eef2ff;
       --ok: #059669;
       --ok-soft: #ecfdf5;
@@ -56,26 +58,47 @@
     .brand h1 { margin: 0; font-size: 17px; font-weight: 700; white-space: nowrap; }
     .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
-    /* Toggle Switch */
-    .switch-wrap {
+    /* Topbar Multi-Bot Segmented Switcher & Toggle */
+    .bot-bar { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .bot-seg {
+      display: inline-flex; align-items: center; gap: 2px;
+      padding: 3px; border-radius: 999px;
+      background: #f1f5f9; border: 1px solid var(--border-strong);
+    }
+    .bot-seg-btn {
+      border: 1px solid transparent; background: transparent; color: var(--muted);
+      padding: 4px 12px; border-radius: 999px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 13px; font-weight: 600; white-space: nowrap; transition: all 0.15s ease;
+    }
+    .bot-seg-btn:hover { color: var(--text); }
+    .bot-seg-btn.active {
+      background: #ffffff; color: var(--text); font-weight: 700;
+      border-color: #e2e8f0; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+    }
+    .bot-dot {
+      width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+      background: #94a3b8; transition: background 0.15s ease, box-shadow 0.15s ease;
+    }
+    .bot-dot.on { background: #10b981; box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.18); }
+
+    .bot-switch-group {
       display: inline-flex; align-items: center; gap: 8px;
-      padding: 4px 12px 4px 6px; border-radius: 999px;
-      border: 1px solid var(--border); background: #f8fafc; cursor: pointer; user-select: none;
+      font-size: 13px; font-weight: 600; color: var(--text); user-select: none;
     }
-    .switch-wrap.on { background: var(--ok-soft); border-color: #a7f3d0; }
-    .switch-track {
-      position: relative; width: 38px; height: 22px; border-radius: 999px;
-      background: #cbd5e1; transition: background 0.18s ease; flex-shrink: 0;
+    .toggle-pill {
+      position: relative; width: 42px; height: 24px; padding: 0;
+      border: none; border-radius: 999px; background: #cbd5e1;
+      cursor: pointer; transition: background 0.18s ease; flex-shrink: 0;
     }
-    .switch-wrap.on .switch-track { background: var(--ok); }
-    .switch-thumb {
-      position: absolute; top: 3px; left: 3px; width: 16px; height: 16px;
-      border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.2);
-      transition: transform 0.18s ease;
+    .toggle-pill.on { background: var(--ok); }
+    .toggle-pill:disabled { opacity: 0.5; cursor: not-allowed; }
+    .toggle-pill-thumb {
+      position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
+      border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+      transition: transform 0.18s ease; pointer-events: none;
     }
-    .switch-wrap.on .switch-thumb { transform: translateX(16px); }
-    .switch-label { font-size: 12px; font-weight: 700; color: var(--muted); }
-    .switch-wrap.on .switch-label { color: var(--ok); }
+    .toggle-pill.on .toggle-pill-thumb { transform: translateX(18px); }
 
     /* Badges & Buttons */
     .badge {
@@ -90,13 +113,13 @@
     .badge.moon { background: var(--moon-soft); color: var(--moon); border: 1px solid #ddd6fe; }
 
     .btn {
-      border: 1px solid var(--border); background: #fff; color: var(--text);
+      border: 1px solid var(--border-strong); background: #fff; color: var(--text);
       padding: 7px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600;
       display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s ease;
     }
-    .btn:hover:not(:disabled) { background: #f8fafc; border-color: #cbd5e1; }
+    .btn:hover:not(:disabled) { background: #f8fafc; border-color: #94a3b8; }
     .btn.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
-    .btn.primary:hover:not(:disabled) { background: #4338ca; }
+    .btn.primary:hover:not(:disabled) { background: var(--primary-hover); }
     .btn.ok { background: var(--ok); color: #fff; border-color: var(--ok); }
     .btn.ok:hover:not(:disabled) { background: #047857; }
     .btn.danger { background: #fff; color: var(--err); border-color: #fecaca; }
@@ -104,37 +127,82 @@
     .btn.save-idle { background: #f1f5f9; color: #94a3b8; border-color: var(--border); cursor: default; }
     .btn:disabled { opacity: 0.6; cursor: not-allowed; }
 
-    /* Navigation Tabs & Sub-pills */
+    /* Level 1 Navigation: Prominent Card Tabs */
     .nav-bar {
-      max-width: 1380px; margin: 0 auto; padding: 14px 24px 0;
-      display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--border);
+      max-width: 1380px; margin: 0 auto; padding: 14px 24px 12px;
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
     }
     .tab-btn {
-      border: 1px solid transparent; background: transparent; color: var(--muted);
-      padding: 9px 18px; border-radius: 10px 10px 0 0; cursor: pointer; font-weight: 700; font-size: 14px;
-      margin-bottom: -1px;
+      border: 1px solid var(--border-strong); background: #ffffff; color: #334155;
+      padding: 9px 18px; border-radius: 10px; cursor: pointer; font-weight: 700; font-size: 14px;
+      display: inline-flex; align-items: center; gap: 7px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); transition: all 0.15s ease;
     }
-    .tab-btn:hover { color: var(--text); background: rgba(255,255,255,0.6); }
+    .tab-btn:hover { background: #f8fafc; border-color: #94a3b8; color: var(--text); }
     .tab-btn.active {
-      background: var(--card); color: var(--primary);
-      border-color: var(--border) var(--border) var(--card);
+      background: var(--primary); color: #ffffff; border-color: var(--primary);
+      box-shadow: 0 3px 10px rgba(79, 70, 229, 0.24);
     }
 
+    /* Level 2 Navigation: Distinct Bordered Subtabs */
     .subtabs {
-      display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin-bottom: 14px;
+      display: flex; align-items: center; gap: 8px; padding: 9px 12px; margin-bottom: 14px;
       background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-      overflow-x: auto; flex-wrap: wrap;
+      box-shadow: var(--shadow); overflow-x: auto; flex-wrap: wrap;
     }
     .subtab {
-      border: 1px solid transparent; background: transparent; color: var(--muted);
+      border: 1px solid var(--border-strong); background: #f8fafc; color: #475569;
       padding: 6px 14px; border-radius: 999px; cursor: pointer; font-size: 13px; font-weight: 600;
       white-space: nowrap; transition: all 0.14s ease;
     }
-    .subtab:hover { background: #f1f5f9; color: var(--text); }
-    .subtab.active { background: var(--primary-soft); color: var(--primary); border-color: #c7d2fe; font-weight: 700; }
+    .subtab:hover { background: #eef2ff; border-color: #a5b4fc; color: var(--text); }
+    .subtab.active {
+      background: var(--primary-soft); color: var(--primary-hover);
+      border-color: #6366f1; font-weight: 700;
+      box-shadow: 0 1px 3px rgba(79, 70, 229, 0.12);
+    }
+
+    /* Level 3 Navigation: Unified Draggable Friend Capsules */
+    .scope-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px 14px; margin-bottom: 14px; box-shadow: var(--shadow);
+    }
+    .scope-pills { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 0; }
+    .scope-label { font-weight: 700; font-size: 13px; color: var(--text); white-space: nowrap; }
+    .scope-pill {
+      border: 1px solid var(--border-strong); background: #f8fafc; color: #334155;
+      padding: 5px 11px; border-radius: 999px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 13px; font-weight: 600; user-select: none; transition: all 0.14s ease;
+    }
+    .scope-pill:hover { background: #eef2ff; border-color: #a5b4fc; }
+    .scope-pill.active {
+      background: var(--primary-soft); border-color: var(--primary); color: var(--primary-hover);
+      box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.1);
+    }
+    .scope-pill.dragging { opacity: 0.45; transform: scale(0.97); }
+    .scope-pill.drag-over { border-color: var(--primary); border-style: dashed; background: #e0e7ff; }
+    .drag-grip { color: #94a3b8; font-size: 12px; letter-spacing: -1px; cursor: grab; line-height: 1; }
+    .scope-pill:active .drag-grip { cursor: grabbing; }
+    .bot-chip {
+      display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; background: #e0e7ff; color: #3730a3;
+      border: 1px solid #c7d2fe; flex-shrink: 0;
+    }
+    .bot-chip.tone-1 { background: #dbeafe; color: #1e40af; border-color: #bfdbfe; }
+    .bot-chip.tone-2 { background: #f3e8ff; color: #6b21a8; border-color: #e9d5ff; }
+    .bot-chip.tone-3 { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
+    .friend-id { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ov-count-tag {
+      font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+      background: #fff; color: var(--primary); border: 1px solid #c7d2fe;
+    }
+    .drag-hint { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
 
     /* Layout & Cards */
-    .container { max-width: 1380px; margin: 0 auto; padding: 18px 24px 56px; }
+    .container { max-width: 1380px; margin: 0 auto; padding: 16px 24px 56px; }
     .panel { display: none; }
     .panel.active { display: block; }
     .card {
@@ -142,7 +210,7 @@
       padding: 18px 20px; box-shadow: var(--shadow); margin-bottom: 16px;
     }
     .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
-    .card-title { font-size: 16px; font-weight: 700; margin: 0; word-break: break-all; }
+    .card-title { font-size: 16px; font-weight: 700; margin: 0; word-break: break-all; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .muted { color: var(--muted); font-size: 12px; }
     .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
@@ -176,7 +244,7 @@
 
     /* Form Controls */
     input[type="text"], input[type="number"], select, textarea {
-      width: 100%; padding: 8px 11px; border: 1px solid var(--border); border-radius: 8px;
+      width: 100%; padding: 8px 11px; border: 1px solid var(--border-strong); border-radius: 8px;
       font-family: inherit; font-size: 13.5px; background: #fff; color: var(--text);
     }
     input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,70,229,0.12); }
@@ -203,7 +271,7 @@
     }
     .moon-toggle {
       display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px;
-      font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid var(--border); background: #f8fafc; color: var(--muted);
+      font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid var(--border-strong); background: #f8fafc; color: var(--muted);
     }
     .moon-toggle.on { background: var(--moon-soft); color: var(--moon); border-color: #c4b5fd; }
     .preview-box {
@@ -220,13 +288,13 @@
       border: 1px solid var(--border); border-radius: 9px; padding: 8px 11px; background: #fff;
     }
     .sess-check label { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; cursor: pointer; }
-    .sess-check .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sess-check .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; align-items: center; gap: 7px; }
     .chip-wrap { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
     .stat-chip {
-      display: inline-flex; align-items: center; gap: 6px; max-width: 280px;
-      padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: #f8fafc; font-size: 12px;
+      display: inline-flex; align-items: center; gap: 6px; max-width: 300px;
+      padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border-strong); background: #f8fafc; font-size: 12px;
     }
-    .stat-chip .chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .stat-chip .chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; display: inline-flex; align-items: center; gap: 5px; }
     .stat-chip .chip-cnt { flex-shrink: 0; font-weight: 700; color: var(--primary); }
 
     .toast {
@@ -261,9 +329,14 @@
     <div class="brand">
       <h1>主动消息（真人感，不机械）</h1>
       <span class="badge primary" id="version-badge">v0.1.0</span>
-      <div class="switch-wrap" id="top-master-switch" role="switch" aria-checked="false" tabindex="0" title="点击直接切换插件总开关">
-        <span class="switch-track"><span class="switch-thumb"></span></span>
-        <span class="switch-label" id="top-master-label">总开关：已关闭</span>
+      <div class="bot-bar" id="top-bot-bar">
+        <div class="bot-seg" id="top-bot-seg" role="tablist" aria-label="选择机器人账号"></div>
+        <div class="bot-switch-group">
+          <span>开关</span>
+          <button type="button" class="toggle-pill" id="top-bot-toggle" role="switch" aria-checked="false" title="拨动后需点击右上角「保存修改」生效">
+            <span class="toggle-pill-thumb"></span>
+          </button>
+        </div>
       </div>
       <span class="badge warn" id="dirty-badge" style="display:none;">有未保存修改</span>
     </div>
@@ -274,10 +347,10 @@
   </header>
 
   <nav class="nav-bar" role="tablist">
-    <button class="tab-btn active" data-tab="radar" type="button">总览与雷达</button>
-    <button class="tab-btn" data-tab="commitments" type="button">约定队列</button>
-    <button class="tab-btn" data-tab="rules" type="button">配置中心</button>
-    <button class="tab-btn" data-tab="logs" type="button">日志与用量</button>
+    <button class="tab-btn active" data-tab="radar" type="button">📡 总览与雷达</button>
+    <button class="tab-btn" data-tab="commitments" type="button">⏰ 约定队列</button>
+    <button class="tab-btn" data-tab="rules" type="button">⚙️ 配置中心</button>
+    <button class="tab-btn" data-tab="logs" type="button">📊 日志与用量</button>
   </nav>
 
   <main class="container" id="app">
@@ -315,7 +388,7 @@
   ]);
 
   const ALL_UI_CONFIG_KEYS = [
-    'enabled', 'timezone', 'private_allowlist', 'session_overrides',
+    'enabled_platforms', 'timezone', 'private_allowlist', 'session_overrides',
     'idle_minutes', 'cooldown_min_minutes', 'cooldown_max_minutes',
     'daily_max', 'max_unanswered', 'quiet_hours', 'dedup_days',
     'night_sleep_mute_enabled', 'night_sleep_start_hour',
@@ -363,11 +436,19 @@
     }
   };
 
+  const PROVIDER_EMPTY_LABEL = {
+    proactive_provider_id: '（自动跟随当前好友的主聊模型）',
+    proactive_fallback_provider_id: '（不单独指定备用模型）',
+    extract_provider_id: '（自动跟随主动消息主模型 / 主聊模型）',
+    extract_fallback_provider_id: '（不单独指定备用模型）',
+    persona_extract_provider_id: '（自动跟随主动消息主模型 / 主聊模型）'
+  };
+
   const PLAIN_NOTES = {
-    enabled: '全局总闸（顶部滑动开关也是它）。关闭时，后台完全不会扫描对话或自动发消息，但你仍然可以点「试跑预览」看模型效果；新手建议先勾好白名单、调好人设再打开。',
+    enabled_platforms: '顶部每个机器人号都有自己的绿/灰开关点，新账号默认关闭；关掉某号只会暂停这个账号，不会清空以前勾好的好友和调好的人设，拨开后点右上角「保存修改」就生效。',
     timezone: '决定插件按哪个地区的时间看“现在几点、今天跨天没有、免打扰开始了没”。国内用户保持默认 Asia/Shanghai 即可。',
     private_allowlist: '白名单开关名单：只有选进这里的好友私聊才会启用约定识别和主动发消息，名单外的陌生人和群聊完全不受影响。',
-    session_overrides: '高级 JSON 视图，记录你针对单个好友改过的个性化参数。平时直接在上方「当前配置作用域」切换好友可视化修改就行，不必手改这段文本。',
+    session_overrides: '高级 JSON 视图，记录你针对单个好友改过的个性化参数。平时直接在上方「正在为谁配置」切换好友可视化修改就行，不必手改这段文本。',
     idle_minutes: '双方聊完至少安静多久，才算“闲下来了”。默认 45 分钟——调太小（如 5 分钟）容易刚聊完又去搭话显得黏人；调大则更克制。',
     cooldown_min_minutes: '两次普通日常主动之间的最短间隔（分钟）。比如设 180 分钟，哪怕对方马上回你了，3 小时内也不会再次触发日常主动（但约定回拨不受此限制）。',
     cooldown_max_minutes: '日常主动的最长随机间隔（分钟）。程序会在最短和最长之间随机抽一个时间点，让主动找你看起来像真人突发奇想而不是整点闹钟；填 0 表示固定按最短间隔触发。',
@@ -388,7 +469,7 @@
     suppress_future_task: '防撞车必开：在已开启约定的私聊里，临时替这次请求隐藏 AstrBot 自带的 future_task（内置定时工具），避免“5 分钟后喊我”两边各提醒一次发两遍，且完全不影响群聊和其他人。',
     role_profile_enabled: '是否让主动消息带入角色性格。开启后，优先用下面框里的后台角色档案；如果下面还是空的，冷启动自动临时透传该好友当前在 AstrBot 启用的人格，保证一开口就是“那个人”。',
     persona_extract_target_chars: '点「一键 AI 精炼」时让模型提炼成大概多少字。字数越少每次主动开口越省钱；想保留更多口癖和生活小细节可以拉到 800~1500 字。',
-    persona_extract_provider_id: '专门用来执行「一键 AI 精炼」的模型。留空会自动跟着主动主模型或会话主聊模型；精炼是一次性的，用好一点的模型效果最稳。',
+    persona_extract_provider_id: '专门用来执行「一键 AI 精炼」的模型。选第一项会自动跟着主动主模型或会话主聊模型；精炼是一次性的，用好一点的模型效果最稳。',
     role_profile: '真正塞进主动消息后台模型里的核心角色设定。推荐用上面的「一键 AI 精炼」去掉工具调用/防越狱等废话噪音后存在这里，也可以手动增删改口癖和称呼。',
     style_prompt: '额外说话习惯补充（可选）：不用重写整个人设，专门补充“主动找对方时怎么称呼、喜欢发哪类生活小分享、不要用太客套的书面语”等小要求。',
     role_profile_source_id: '自动记录这份档案是从哪个 AstrBot 人格提炼/导入的，一般不用手动改。',
@@ -403,10 +484,10 @@
     typing_delay_min: '两条主动短句气泡之间最少停顿多少秒（默认 1.0 秒）。',
     typing_delay_max: '两条主动短句气泡之间最多停顿多少秒（默认 2.8 秒）。',
     interrupt_on_user_msg: '强烈建议开启：如果机器人刚发第一条气泡、正在停顿准备发第二条，对方突然回话或甩了个表情包，立刻刹车不再发后面过时的气泡！',
-    proactive_provider_id: '决定“要不要发+发什么”的主模型。留空直接跟随该好友当前使用的主聊模型；若想省钱也可以单独换性价比更高的模型。',
-    proactive_fallback_provider_id: '主模型抽风超时或限流时自动顶上的备用模型，留空则用原模型重试。',
-    extract_provider_id: '悄悄扫描新增对话、提取约定的专用模型（需要输出标准 JSON）。留空跟随后台/主聊模型，推荐用便宜响应快又遵循 JSON 格式的模型。',
-    extract_fallback_provider_id: '约定提取主模型失败时自动切换的备用模型，留空不切换。',
+    proactive_provider_id: '决定“要不要发+发什么”的主模型。选第一项会自动跟随该好友当前使用的主聊模型；若想省钱也可以单独换性价比更高的模型。',
+    proactive_fallback_provider_id: '主模型抽风超时或限流时自动顶上的备用模型，选第一项则用原模型重试。',
+    extract_provider_id: '悄悄扫描新增对话、提取约定的专用模型（需要输出标准 JSON）。选第一项跟随后台/主聊模型，推荐用便宜响应快又遵循 JSON 格式的模型。',
+    extract_fallback_provider_id: '约定提取主模型失败时自动切换的备用模型，选第一项不切换。',
     llm_timeout_seconds: '单次后台模型最多等几秒（默认 60 秒）。用慢速推理模型时可以调大到 90~120 秒防超时。',
     auto_retries: '仅当生成文案或解析 JSON 失败时自动重试几次（默认 1 次）。一旦消息开始往外发就绝不重试，彻底杜绝发重两遍。',
     message_retention_days: '本地用于抓取约定的轻量聊天流水最多保留几天（默认 30 天），到期自动清理省空间，绝不删 AstrBot 自己的主聊天记录。',
@@ -419,9 +500,12 @@
   let schema = {};
   let defaults = {};
   let config = {};
+  let savedConfigSnapshot = {};
   let providers = [];
+  let platforms = [];
   let knownSessions = [];
   let radarCards = [];
+  let activePlatform = '';
   let activeTab = 'radar';
   let activeRadarScope = '';
   let activeCmtSub = 'pending';
@@ -439,7 +523,7 @@
   let usageData = null;
   let dirty = false;
   let saving = false;
-  let timers = {}; // key -> { intervalId, sec, statusText }
+  let timers = {};
 
   function esc(val) {
     return String(val == null ? '' : val)
@@ -473,14 +557,107 @@
     }, 2200);
   }
 
+  function scopeParts(umo) {
+    const s = String(umo || '').trim();
+    const parts = s.split(':');
+    if (parts.length >= 3) {
+      return { platform: parts[0], msgType: parts[1], friendId: parts.slice(2).join(':'), raw: s };
+    }
+    return { platform: '', msgType: '', friendId: s, raw: s };
+  }
+
+  function botToneClass(pid) {
+    const idx = platforms.findIndex((p) => p.id === pid);
+    if (idx <= 0) return '';
+    return 'tone-' + (((idx - 1) % 3) + 1);
+  }
+
+  function getEnabledPlatformList(cfgObj) {
+    const target = cfgObj || config;
+    const raw = target && Array.isArray(target.enabled_platforms) ? target.enabled_platforms : [];
+    return raw.map((x) => String(x || '').trim()).filter((x) => x && x.toLowerCase() !== 'webchat');
+  }
+
+  function isBotEnabledDraft(pid) {
+    if (!pid) return false;
+    return getEnabledPlatformList(config).includes(pid);
+  }
+
+  function isBotEnabledSaved(pid) {
+    if (!pid) return false;
+    return getEnabledPlatformList(savedConfigSnapshot).includes(pid);
+  }
+
+  function getPlatformMeta(pid) {
+    return platforms.find((p) => p.id === pid) || null;
+  }
+
+  function scopesForActiveBot() {
+    const allow = Array.isArray(config.private_allowlist) ? config.private_allowlist : [];
+    if (!activePlatform) return allow;
+    return allow.filter((sc) => scopeParts(sc).platform === activePlatform);
+  }
+
+  function sessionsForActiveBot() {
+    if (!activePlatform) return knownSessions;
+    return knownSessions.filter((s) => String(s.platform_id || '') === activePlatform);
+  }
+
+  function pickDefaultPlatform() {
+    const list = platforms.map((p) => p.id).filter(Boolean);
+    if (!list.length) {
+      const allow = Array.isArray(config.private_allowlist) ? config.private_allowlist : [];
+      const firstFromAllow = allow.map((sc) => scopeParts(sc).platform).find(Boolean);
+      return firstFromAllow || '';
+    }
+    if (activePlatform && list.includes(activePlatform)) return activePlatform;
+    const enabled = getEnabledPlatformList(config);
+    const firstOn = list.find((id) => enabled.includes(id));
+    if (firstOn) return firstOn;
+    const allow = Array.isArray(config.private_allowlist) ? config.private_allowlist : [];
+    const firstHasAllow = list.find((id) => allow.some((sc) => scopeParts(sc).platform === id));
+    return firstHasAllow || list[0];
+  }
+
   function syncTopbarControls() {
-    const sw = document.getElementById('top-master-switch');
-    const swLbl = document.getElementById('top-master-label');
-    const on = Boolean(config.enabled);
-    if (sw && swLbl) {
-      sw.className = 'switch-wrap' + (on ? ' on' : '');
-      sw.setAttribute('aria-checked', on ? 'true' : 'false');
-      swLbl.textContent = on ? '总开关：已开启' : '总开关：已关闭';
+    const seg = document.getElementById('top-bot-seg');
+    const toggleBtn = document.getElementById('top-bot-toggle');
+    const botList = platforms.length
+      ? platforms
+      : (activePlatform ? [{ id: activePlatform, running: true, enabled: isBotEnabledDraft(activePlatform) }] : []);
+
+    if (seg) {
+      if (!botList.length) {
+        seg.innerHTML = '<span class="muted" style="padding:3px 10px;">暂未检测到机器人平台</span>';
+      } else {
+        if (!activePlatform || !botList.some((p) => p.id === activePlatform)) {
+          activePlatform = pickDefaultPlatform() || botList[0].id;
+        }
+        seg.innerHTML = botList.map((p) => {
+          const on = isBotEnabledDraft(p.id);
+          const sel = p.id === activePlatform;
+          const runText = p.running === false ? '（该平台在 AstrBot 中当前已停止/离线）' : '';
+          const tip = `${p.id}：${on ? '已开启主动消息' : '已关闭主动消息'}${runText}`;
+          return `<button type="button" class="bot-seg-btn ${sel ? 'active' : ''}" data-pick-bot="${esc(p.id)}" title="${esc(tip)}">
+            <span class="bot-dot ${on ? 'on' : ''}"></span>
+            <span>${esc(p.id)}</span>
+          </button>`;
+        }).join('');
+        seg.querySelectorAll('[data-pick-bot]').forEach((btn) => {
+          btn.onclick = () => selectActivePlatform(btn.getAttribute('data-pick-bot') || '');
+        });
+      }
+    }
+
+    if (toggleBtn) {
+      const hasBot = Boolean(activePlatform);
+      const curOn = isBotEnabledDraft(activePlatform);
+      toggleBtn.disabled = !hasBot;
+      toggleBtn.className = 'toggle-pill' + (curOn ? ' on' : '');
+      toggleBtn.setAttribute('aria-checked', curOn ? 'true' : 'false');
+      toggleBtn.title = hasBot
+        ? `${activePlatform} 当前${curOn ? '已开启' : '已关闭'}（点击切换后需点右上角「保存修改」生效）`
+        : '暂未检测到可用机器人平台';
     }
 
     const dirtyEl = document.getElementById('dirty-badge');
@@ -507,6 +684,35 @@
   function setDirty(flag) {
     dirty = Boolean(flag);
     syncTopbarControls();
+  }
+
+  function toggleCurrentBot() {
+    if (!activePlatform) return;
+    const list = getEnabledPlatformList(config);
+    const next = list.includes(activePlatform)
+      ? list.filter((id) => id !== activePlatform)
+      : [...list, activePlatform];
+    config.enabled_platforms = next;
+    setDirty(true);
+    if (activeTab === 'radar') renderRadar();
+    else if (activeTab === 'commitments') renderCommitments();
+    else if (activeTab === 'rules') renderRules();
+    else if (activeTab === 'logs') renderLogs();
+  }
+
+  async function selectActivePlatform(pid) {
+    if (!pid || pid === activePlatform) return;
+    activePlatform = pid;
+    if (activeRuleScope && scopeParts(activeRuleScope).platform !== pid) {
+      activeRuleScope = '';
+    }
+    const botScopes = scopesForActiveBot();
+    if (!botScopes.includes(activeRadarScope)) activeRadarScope = botScopes[0] || '';
+    if (!botScopes.includes(activeCmtScope)) activeCmtScope = botScopes[0] || '';
+    if (!botScopes.includes(activeLogScope)) activeLogScope = botScopes[0] || '';
+    logPage = 1;
+    syncTopbarControls();
+    await refreshActiveTab();
   }
 
   function runWithLiveTimer(timerKey, btnEl, baseLabel, noteEl, notePrefix, asyncFn) {
@@ -597,11 +803,156 @@
 
   function statusBadgeHtml(code, text) {
     if (code === 'platform_offline') return `<span class="badge warn">⚠ ${esc(text || '平台已停 / 离线')}</span>`;
+    if (code === 'platform_disabled' || code === 'scope_paused') return `<span class="badge warn">⏸ ${esc(text)}</span>`;
     if (code === 'active') return `<span class="badge ok">● ${esc(text)}</span>`;
     if (code === 'commitment_hold') return `<span class="badge primary">⏳ ${esc(text)}</span>`;
     if (code === 'sleep_muted' || code === 'quiet_hours') return `<span class="badge moon">🌙 ${esc(text)}</span>`;
     if (code === 'disabled') return `<span class="badge err">${esc(text)}</span>`;
     return `<span class="badge">${esc(text)}</span>`;
+  }
+
+  function botNoticeHtml() {
+    if (!activePlatform) return '';
+    const draftOn = isBotEnabledDraft(activePlatform);
+    const savedOn = isBotEnabledSaved(activePlatform);
+    const meta = getPlatformMeta(activePlatform);
+    if (!draftOn) {
+      return `<div class="notice warn"><span>当前机器人 <strong>${esc(activePlatform)}</strong> 开关未开启，后台暂不自动发消息（试跑预览仍可使用）；拨开顶部开关并点击右上角「保存修改」即可生效。</span></div>`;
+    }
+    if (draftOn && !savedOn) {
+      return `<div class="notice warn"><span>当前机器人 <strong>${esc(activePlatform)}</strong> 已在草稿中开启，请点击右上角「保存修改」使其正式生效。</span></div>`;
+    }
+    if (meta && meta.running === false) {
+      return `<div class="notice warn"><span>当前机器人 <strong>${esc(activePlatform)}</strong> 已在本插件开启，但在 AstrBot「消息平台」中处于停止/离线状态，平台启动后才会真正外发消息。</span></div>`;
+    }
+    return '';
+  }
+
+  function reorderActiveBotAllowlist(newBotOrder) {
+    const full = Array.isArray(config.private_allowlist) ? config.private_allowlist : [];
+    const botSet = new Set(newBotOrder);
+    if (!activePlatform) {
+      config.private_allowlist = [...newBotOrder];
+    } else {
+      let idx = 0;
+      const merged = [];
+      for (const sc of full) {
+        if (scopeParts(sc).platform === activePlatform) {
+          if (idx < newBotOrder.length) merged.push(newBotOrder[idx++]);
+        } else {
+          merged.push(sc);
+        }
+      }
+      while (idx < newBotOrder.length) {
+        if (!merged.includes(newBotOrder[idx]) && botSet.has(newBotOrder[idx])) merged.push(newBotOrder[idx]);
+        idx++;
+      }
+      config.private_allowlist = merged;
+    }
+
+    const orderMap = new Map(config.private_allowlist.map((sc, i) => [sc, i]));
+    radarCards.sort((a, b) => (orderMap.get(a.scope) ?? 9999) - (orderMap.get(b.scope) ?? 9999));
+    setDirty(true);
+  }
+
+  function renderScopeCapsuleBar({ scopes, selectedScope, includeGlobal, labelText, contextMode, rightHtml }) {
+    const ovMap = contextMode === 'rules' ? parseOverrides() : {};
+    const canDrag = scopes.length >= 2;
+    const globalPill = includeGlobal
+      ? `<button type="button" class="scope-pill ${selectedScope === '' ? 'active' : ''}" data-capsule-scope="">🌐 全局默认</button>`
+      : '';
+    const friendPills = scopes.map((sc) => {
+      const parts = scopeParts(sc);
+      const isSel = selectedScope === sc;
+      const tone = botToneClass(parts.platform);
+      let extra = '';
+      if (contextMode === 'rules') {
+        const cnt = ovMap[sc] ? Object.keys(ovMap[sc]).length : 0;
+        if (cnt > 0) extra = `<span class="ov-count-tag">覆写 ${cnt}</span>`;
+      } else if (contextMode === 'radar') {
+        const card = radarCards.find((c) => c.scope === sc);
+        const dotOn = card && card.status_code === 'active';
+        extra = `<span class="bot-dot ${dotOn ? 'on' : ''}"></span>`;
+      }
+      return `<button type="button"
+        class="scope-pill ${isSel ? 'active' : ''}"
+        data-capsule-scope="${esc(sc)}"
+        ${canDrag ? 'draggable="true"' : ''}
+        title="${esc(sc)}${canDrag ? '（可拖动调整顺序）' : ''}">
+        ${canDrag ? '<span class="drag-grip" aria-hidden="true">⋮⋮</span>' : ''}
+        ${extra}
+        <span class="bot-chip ${tone}">${esc(parts.platform || 'bot')}</span>
+        <span class="friend-id">${esc(parts.friendId)}</span>
+      </button>`;
+    }).join('');
+
+    const hintHtml = canDrag ? '<span class="drag-hint">⋮⋮ 可拖动调整顺序（调整后点右上角保存）</span>' : '';
+    const emptyTip = !includeGlobal && !scopes.length
+      ? '<span class="muted">当前机器人暂无白名单好友，请先去「配置中心 → 白名单与基础」勾选。</span>'
+      : '';
+
+    return `
+      <div class="scope-bar">
+        <div class="scope-pills">
+          <span class="scope-label">${esc(labelText)}</span>
+          ${globalPill}
+          ${friendPills || emptyTip}
+        </div>
+        <div class="row">
+          ${hintHtml}
+          ${rightHtml || ''}
+        </div>
+      </div>`;
+  }
+
+  function bindScopeCapsuleBar(containerEl, scopes, { onSelect, onReorder }) {
+    if (!containerEl) return;
+    containerEl.querySelectorAll('[data-capsule-scope]').forEach((btn) => {
+      btn.onclick = () => onSelect(btn.getAttribute('data-capsule-scope') || '');
+    });
+
+    if (scopes.length < 2) return;
+    let dragScope = '';
+    const draggables = Array.from(containerEl.querySelectorAll('.scope-pill[draggable="true"]'));
+    draggables.forEach((pill) => {
+      pill.addEventListener('dragstart', (e) => {
+        dragScope = pill.getAttribute('data-capsule-scope') || '';
+        pill.classList.add('dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', dragScope);
+        }
+      });
+      pill.addEventListener('dragover', (e) => {
+        const targetScope = pill.getAttribute('data-capsule-scope') || '';
+        if (!dragScope || !targetScope || dragScope === targetScope) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        pill.classList.add('drag-over');
+      });
+      pill.addEventListener('dragleave', () => {
+        pill.classList.remove('drag-over');
+      });
+      pill.addEventListener('drop', (e) => {
+        e.preventDefault();
+        pill.classList.remove('drag-over');
+        const targetScope = pill.getAttribute('data-capsule-scope') || '';
+        const src = dragScope || (e.dataTransfer ? e.dataTransfer.getData('text/plain') : '');
+        if (!src || !targetScope || src === targetScope) return;
+        const fromIdx = scopes.indexOf(src);
+        const toIdx = scopes.indexOf(targetScope);
+        if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
+        const nextOrder = [...scopes];
+        const [moved] = nextOrder.splice(fromIdx, 1);
+        nextOrder.splice(toIdx, 0, moved);
+        reorderActiveBotAllowlist(nextOrder);
+        if (typeof onReorder === 'function') onReorder(nextOrder);
+      });
+      pill.addEventListener('dragend', () => {
+        dragScope = '';
+        draggables.forEach((p) => p.classList.remove('dragging', 'drag-over'));
+      });
+    });
   }
 
   async function saveAllConfig() {
@@ -615,7 +966,13 @@
         else if (Object.prototype.hasOwnProperty.call(defaults, k)) payload[k] = defaults[k];
       }
       const data = await apiPost('settings', payload);
-      if (data && data.config) config = data.config;
+      if (data && data.config) {
+        config = data.config;
+        savedConfigSnapshot = JSON.parse(JSON.stringify(data.config));
+      }
+      if (data && Array.isArray(data.platforms)) {
+        platforms = data.platforms;
+      }
       setDirty(false);
       showSaveBanner('配置已保存并立即生效！');
       await refreshActiveTab();
@@ -630,39 +987,46 @@
   /* ===================== 1. 总览与雷达 ===================== */
   function renderRadar() {
     const el = document.getElementById('panel-radar');
-    const allow = Array.isArray(config.private_allowlist) ? config.private_allowlist : [];
-    const offBanner = !config.enabled ? `
-      <div class="notice warn">
-        <span>当前插件总开关处于<strong>关闭状态</strong>，后台不会自动扫描或发主动消息（试跑预览仍可使用）。</span>
-        <button class="btn ok sm" id="radar-enable-now" type="button">立即开启总开关并保存</button>
-      </div>` : '';
+    const allow = scopesForActiveBot();
+    const banner = botNoticeHtml();
 
     if (!allow.length) {
-      el.innerHTML = `${offBanner}
+      el.innerHTML = `${banner}
         <div class="card">
-          <h3>还没有纳管的私聊会话</h3>
-          <p class="muted">先去「配置中心 → 白名单与基础」勾选要开启主动消息的好友会话（或手动填入 UMO），保存后这里会展示完整实时仪表盘。</p>
+          <h3>${activePlatform ? `机器人「${esc(activePlatform)}」还没有勾选好友私聊` : '还没有纳管的私聊会话'}</h3>
+          <p class="muted">先去「配置中心 → 白名单与基础」勾选要开启主动消息的好友会话（或手动填入好友 ID / UMO），点击右上角「保存修改」后这里会展示完整实时仪表盘。</p>
           <button class="btn primary" type="button" id="radar-go-rules">去添加私聊白名单</button>
         </div>`;
       const goBtn = document.getElementById('radar-go-rules');
       if (goBtn) goBtn.onclick = () => { activeCfgSub = 'whitelist'; switchTab('rules'); };
-      const enBtn = document.getElementById('radar-enable-now');
-      if (enBtn) enBtn.onclick = async () => { config.enabled = true; setDirty(true); await saveAllConfig(); };
       return;
     }
 
     if (!activeRadarScope || !allow.includes(activeRadarScope)) activeRadarScope = allow[0];
-    const ov = radarCards.find((c) => c.scope === activeRadarScope) || radarCards[0];
-    if (!ov) { el.innerHTML = `${offBanner}<div class="card">正在加载雷达数据...</div>`; return; }
+    const capsuleBar = renderScopeCapsuleBar({
+      scopes: allow,
+      selectedScope: activeRadarScope,
+      includeGlobal: false,
+      labelText: '选择好友：',
+      contextMode: 'radar'
+    });
 
-    const scopePills = allow.length > 1 ? `
-      <div class="subtabs">
-        ${radarCards.map((c) => `
-          <button class="subtab ${c.scope === ov.scope ? 'active' : ''}" data-radar-pick="${esc(c.scope)}" type="button">
-            ${esc(c.scope)} · ${c.status_code === 'active' ? '监测中' : esc(c.status_text.slice(0, 12))}
-          </button>`).join('')}
-      </div>` : '';
+    const ov = radarCards.find((c) => c.scope === activeRadarScope);
+    if (!ov) {
+      el.innerHTML = `${banner}${capsuleBar}
+        <div class="card">
+          <h3>已勾选「${esc(scopeParts(activeRadarScope).friendId)}」，尚未保存生效</h3>
+          <p class="muted">这个好友刚在白名单草稿中新增，请先点击右上角「保存修改」，系统就会立即加载该好友的实时雷达数据。</p>
+        </div>`;
+      bindScopeCapsuleBar(el, allow, {
+        onSelect: (sc) => { activeRadarScope = sc; renderRadar(); },
+        onReorder: () => renderRadar()
+      });
+      return;
+    }
 
+    const parts = scopeParts(ov.scope);
+    const tone = botToneClass(parts.platform);
     const pv = previewMap[ov.scope];
     const previewHtml = pv ? `
       <div class="preview-box">
@@ -707,19 +1071,22 @@
       </div>`).join('') : '<div class="muted">暂无主动发送或闭嘴记录。</div>';
 
     el.innerHTML = `
-      ${offBanner}
-      ${scopePills}
+      ${banner}
+      ${capsuleBar}
       <div class="card">
         <div class="card-hd">
           <div class="row">
-            <h2 class="card-title">${esc(ov.scope)}</h2>
+            <h2 class="card-title" title="${esc(ov.scope)}">
+              <span class="bot-chip ${tone}">${esc(parts.platform)}</span>
+              <span>${esc(parts.friendId)}</span>
+            </h2>
             ${statusBadgeHtml(ov.status_code, ov.status_text)}
           </div>
           <div class="row">
             <span class="badge primary" id="radar-live-note" style="display:none;"></span>
             <button class="btn primary" id="btn-radar-dry" type="button">试跑预览（不真发）</button>
             <button class="btn ok" id="btn-radar-send" type="button">立即测试发送</button>
-            <button class="btn" id="btn-radar-override" type="button">调整此会话设置</button>
+            <button class="btn" id="btn-radar-override" type="button">调整此好友设置</button>
           </div>
         </div>
         <div class="kv-grid-4">
@@ -748,11 +1115,9 @@
         </div>
       </div>`;
 
-    const enBtn = document.getElementById('radar-enable-now');
-    if (enBtn) enBtn.onclick = async () => { config.enabled = true; setDirty(true); await saveAllConfig(); };
-
-    el.querySelectorAll('[data-radar-pick]').forEach((b) => {
-      b.onclick = () => { activeRadarScope = b.getAttribute('data-radar-pick'); renderRadar(); };
+    bindScopeCapsuleBar(el, allow, {
+      onSelect: (sc) => { activeRadarScope = sc; renderRadar(); },
+      onReorder: () => renderRadar()
     });
     document.getElementById('btn-radar-override').onclick = () => {
       activeRuleScope = ov.scope; activeCfgSub = 'routine'; switchTab('rules');
@@ -794,13 +1159,25 @@
   /* ===================== 2. 约定队列 ===================== */
   function renderCommitments() {
     const el = document.getElementById('panel-commitments');
-    const allow = Array.isArray(config.private_allowlist) ? config.private_allowlist : [];
-    if (!activeCmtScope && allow.length) activeCmtScope = allow[0];
-    const scopeOptions = allow.map((s) => `<option value="${esc(s)}" ${s === activeCmtScope ? 'selected' : ''}>${esc(s)}</option>`).join('');
+    const allow = scopesForActiveBot();
+    if (!activeCmtScope || !allow.includes(activeCmtScope)) activeCmtScope = allow[0] || '';
+    const banner = botNoticeHtml();
+    const cursor = commitmentsData.cursor;
+
+    const capsuleBar = renderScopeCapsuleBar({
+      scopes: allow,
+      selectedScope: activeCmtScope,
+      includeGlobal: false,
+      labelText: '选择好友：',
+      contextMode: 'commitments',
+      rightHtml: `
+        <span class="badge primary" id="cmt-live-note" style="display:none;"></span>
+        <button class="btn primary sm" id="btn-cmt-sync" type="button" ${!activeCmtScope ? 'disabled' : ''}>立即扫描对话约定</button>`
+    });
+
     const list = commitmentsData.commitments || [];
     const pendingList = list.filter((x) => x.status === 'pending');
     const closedList = list.filter((x) => x.status !== 'pending');
-    const cursor = commitmentsData.cursor;
 
     const renderListItems = (items) => {
       if (!items.length) return '<div class="muted">暂无记录</div>';
@@ -873,21 +1250,14 @@
       subBody = `<div class="card"><div style="display:flex;flex-direction:column;gap:8px;">${renderListItems(closedList)}</div></div>`;
     }
 
-    el.innerHTML = `
-      <div class="card">
-        <div class="row" style="justify-content:space-between;">
-          <div class="row" style="flex:1; min-width:260px;">
-            <label style="font-weight:700; white-space:nowrap;">当前会话：</label>
-            <select id="cmt-scope-select" style="max-width:360px;">${scopeOptions || '<option value="">请先添加白名单会话</option>'}</select>
-          </div>
-          <div class="row">
-            <span class="badge primary" id="cmt-live-note" style="display:none;"></span>
-            <button class="btn primary" id="btn-cmt-sync" type="button" ${!activeCmtScope ? 'disabled' : ''}>立即扫描对话约定</button>
-          </div>
-        </div>
-        ${cursor ? `<div class="muted" style="margin-top:8px;">最近扫描游标：消息 #${cursor.last_msg_id || 0} · 状态 ${esc(cursor.last_status || '未运行')} · ${esc(cursor.last_summary || '')}</div>` : ''}
-      </div>
+    const cursorHtml = (activeCmtScope && cursor)
+      ? `<div class="muted" style="margin:-6px 0 12px 4px;">最近扫描游标：消息 #${cursor.last_msg_id || 0} · 状态 ${esc(cursor.last_status || '未运行')} · ${esc(cursor.last_summary || '')}</div>`
+      : '';
 
+    el.innerHTML = `
+      ${banner}
+      ${capsuleBar}
+      ${cursorHtml}
       <div class="subtabs">
         <button class="subtab ${activeCmtSub === 'pending' ? 'active' : ''}" data-cmt-sub="pending" type="button">● 待履约队列（${pendingList.length}）</button>
         <button class="subtab ${activeCmtSub === 'add' ? 'active' : ''}" data-cmt-sub="add" type="button">＋ 手动新增约定</button>
@@ -895,11 +1265,13 @@
       </div>
       ${subBody}`;
 
+    bindScopeCapsuleBar(el, allow, {
+      onSelect: async (sc) => { activeCmtScope = sc; await loadCommitments(); },
+      onReorder: () => renderCommitments()
+    });
     el.querySelectorAll('[data-cmt-sub]').forEach((b) => {
       b.onclick = () => { activeCmtSub = b.getAttribute('data-cmt-sub'); renderCommitments(); };
     });
-    const selScope = document.getElementById('cmt-scope-select');
-    if (selScope) selScope.onchange = async () => { activeCmtScope = selScope.value; await loadCommitments(); };
     const btnSync = document.getElementById('btn-cmt-sync');
     if (btnSync) btnSync.onclick = function () {
       const noteEl = document.getElementById('cmt-live-note');
@@ -968,9 +1340,17 @@
       const opts = spec.options.map((op) => `<option value="${esc(op)}" ${String(val) === String(op) ? 'selected' : ''}>${esc(labelMap[op] || op)}</option>`).join('');
       ctrlHtml = `<select data-cfg-key="${esc(key)}" ${disabledInScope ? 'disabled' : ''}>${opts}</select>`;
     } else if (spec._special === 'select_provider') {
-      const listId = `dl-${key}`;
-      const dlOpts = providers.map((p) => `<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('');
-      ctrlHtml = `<input type="text" list="${listId}" data-cfg-key="${esc(key)}" value="${esc(val == null ? '' : val)}" placeholder="留空自动跟随会话主聊模型" ${disabledInScope ? 'disabled' : ''} /><datalist id="${listId}">${dlOpts}</datalist>`;
+      const curStr = String(val == null ? '' : val).trim();
+      const emptyLabel = PROVIDER_EMPTY_LABEL[key] || '（自动跟随当前好友的主聊模型）';
+      const knownIds = new Set(providers.map((p) => p.id));
+      const opts = [
+        `<option value="" ${curStr === '' ? 'selected' : ''}>${esc(emptyLabel)}</option>`,
+        ...providers.map((p) => `<option value="${esc(p.id)}" ${curStr === p.id ? 'selected' : ''}>${esc(p.id)}</option>`)
+      ];
+      if (curStr && !knownIds.has(curStr)) {
+        opts.push(`<option value="${esc(curStr)}" selected>${esc(curStr)}（当前已保存，未在在线列表中）</option>`);
+      }
+      ctrlHtml = `<select data-cfg-key="${esc(key)}" ${disabledInScope ? 'disabled' : ''}>${opts.join('')}</select>`;
     } else if (key === 'persona_extract_target_chars') {
       const numVal = Number(val || 500);
       ctrlHtml = `
@@ -1027,25 +1407,21 @@
 
   function renderRules() {
     const el = document.getElementById('panel-rules');
-    const allow = Array.isArray(config.private_allowlist) ? config.private_allowlist : [];
-    const allowSet = new Set(allow);
-    const ovMap = parseOverrides();
-    if (activeRuleScope && !allowSet.has(activeRuleScope)) activeRuleScope = '';
+    const allow = scopesForActiveBot();
+    const fullAllowSet = new Set(Array.isArray(config.private_allowlist) ? config.private_allowlist : []);
+    if (activeRuleScope && !allow.includes(activeRuleScope)) activeRuleScope = '';
 
-    const scopeBar = `
-      <div class="card" style="padding:12px 16px;">
-        <div class="row" style="justify-content:space-between;">
-          <div class="row">
-            <strong style="white-space:nowrap;">当前配置作用域：</strong>
-            <button class="subtab ${activeRuleScope === '' ? 'active' : ''}" data-pick-scope="" type="button">🌐 全局默认</button>
-            ${allow.map((sc) => {
-              const cnt = ovMap[sc] ? Object.keys(ovMap[sc]).length : 0;
-              return `<button class="subtab ${activeRuleScope === sc ? 'active' : ''}" data-pick-scope="${esc(sc)}" type="button">${esc(sc)}${cnt ? `（覆写 ${cnt}）` : ''}</button>`;
-            }).join('')}
-          </div>
-          ${activeRuleScope ? `<button class="btn danger sm" id="btn-clear-scope-ov" type="button">清除此会话全部覆写</button>` : ''}
-        </div>
-      </div>`;
+    const banner = botNoticeHtml();
+    const scopeBar = renderScopeCapsuleBar({
+      scopes: allow,
+      selectedScope: activeRuleScope,
+      includeGlobal: true,
+      labelText: '正在为谁配置：',
+      contextMode: 'rules',
+      rightHtml: activeRuleScope
+        ? `<button class="btn danger sm" id="btn-clear-scope-ov" type="button">清除此好友全部覆写</button>`
+        : ''
+    });
 
     const subNav = `
       <div class="subtabs">
@@ -1054,50 +1430,68 @@
 
     let bodyHtml = '';
     if (activeCfgSub === 'whitelist') {
-      const sessCheckHtml = knownSessions.length ? knownSessions.map((s) => `
-        <div class="sess-check">
-          <label>
-            <input type="checkbox" data-allow-toggle="${esc(s.scope)}" ${allowSet.has(s.scope) ? 'checked' : ''} />
-            <span class="name">${esc(s.scope)}${s.title ? '（' + esc(s.title) + '）' : ''}</span>
-          </label>
-          <span class="badge">${esc(s.source)}</span>
-        </div>`).join('') : '<div class="muted">暂未发现历史真实好友会话，可在右侧手动输入 UMO。</div>';
+      const botSessions = sessionsForActiveBot();
+      const sessCheckHtml = botSessions.length ? botSessions.map((s) => {
+        const tone = botToneClass(s.platform_id);
+        const srcTag = s.source === 'local' ? '<span class="badge">本地历史</span>' : (s.source === 'allowlist' ? '<span class="badge primary">手动添加</span>' : '');
+        return `
+          <div class="sess-check" title="${esc(s.scope)}">
+            <label>
+              <input type="checkbox" data-allow-toggle="${esc(s.scope)}" ${fullAllowSet.has(s.scope) ? 'checked' : ''} />
+              <span class="name">
+                <span class="bot-chip ${tone}">${esc(s.platform_id)}</span>
+                <span class="friend-id">${esc(s.session_id)}</span>
+                ${s.title ? `<span class="muted">（${esc(s.title)}）</span>` : ''}
+              </span>
+            </label>
+            ${srcTag}
+          </div>`;
+      }).join('') : `<div class="muted">${activePlatform ? `暂未发现「${esc(activePlatform)}」的历史好友会话，可在右侧手动输入好友 ID 或完整 UMO。` : '暂未发现历史真实好友会话，可在右侧手动输入。'}</div>`;
 
-      const allowChips = allow.map((sc) => `
-        <span class="stat-chip">
-          <span class="chip-name">${esc(sc)}</span>
-          <button class="btn sm" data-remove-allow="${esc(sc)}" type="button" style="padding:1px 6px;">×</button>
-        </span>`).join('');
+      const allowChips = allow.map((sc) => {
+        const parts = scopeParts(sc);
+        return `
+          <span class="stat-chip" title="${esc(sc)}">
+            <span class="chip-name">
+              <span class="bot-chip ${botToneClass(parts.platform)}">${esc(parts.platform)}</span>
+              <span>${esc(parts.friendId)}</span>
+            </span>
+            <button class="btn sm" data-remove-allow="${esc(sc)}" type="button" style="padding:1px 6px;">×</button>
+          </span>`;
+      }).join('');
+
+      const manualPlaceholder = activePlatform
+        ? `输入好友 ID（如 123456，自动归入 ${activePlatform}）或完整 UMO`
+        : '手动填入完整 UMO，如 qq:FriendMessage:123456';
 
       bodyHtml = `
         <div class="notice info">
           <strong>新手第一步（大白话拆解）：</strong>
-          <span>① 先在下面勾选你想开启主动消息的真实好友（WebChat 临时网页测试对话已自动屏蔽）；</span>
-          <span>② 如果需要针对某个好友单独调不同节奏或换不同人设，点上面那排的对应好友按钮就能只改那一个，没改的项目自动继承「全局默认」。</span>
+          <span>① 先在顶部挑好要开启的机器人号并拨绿开关，再到下面勾选你想开启主动消息的好友（WebChat 网页测试会话已自动屏蔽）；</span>
+          <span>② 需要给某个好友单独调不同节奏或换不同人设时，点上面「正在为谁配置」里的好友胶囊即可只改那一个，最后统一点击右上角「保存修改」生效。</span>
         </div>
         <div class="card">
           <div class="card-hd">
             <div>
-              <h3 style="margin:0;">私聊白名单（已自动过滤 WebChat 测试会话）</h3>
-              <div class="muted">仅白名单内的好友私聊会开启主动消息与约定扫描；新加空白会话会等第一条真实聊天后开始计时。</div>
+              <h3 style="margin:0;">私聊白名单${activePlatform ? `（当前筛选：${esc(activePlatform)}）` : ''}</h3>
+              <div class="muted">仅白名单内的好友私聊会开启主动消息与约定扫描；关闭顶部机器人不会清空这里已勾选的好友。</div>
             </div>
             <button class="btn sm" id="btn-refresh-sessions" type="button">刷新好友会话</button>
           </div>
           <div class="two-col">
-            <div style="display:flex; flex-direction:column; gap:6px; max-height:240px; overflow:auto;">${sessCheckHtml}</div>
+            <div style="display:flex; flex-direction:column; gap:6px; max-height:260px; overflow:auto;">${sessCheckHtml}</div>
             <div>
               <div class="row">
-                <input type="text" id="manual-umo-input" placeholder="手动填入完整 UMO，如 aiocqhttp:FriendMessage:123456" style="flex:1;" />
+                <input type="text" id="manual-umo-input" placeholder="${esc(manualPlaceholder)}" style="flex:1;" />
                 <button class="btn primary sm" id="btn-add-umo" type="button">手动添加</button>
               </div>
-              <div class="chip-wrap">${allowChips || '<span class="muted">当前白名单为空</span>'}</div>
+              <div class="chip-wrap">${allowChips || '<span class="muted">当前机器人白名单为空</span>'}</div>
             </div>
           </div>
         </div>
         <div class="card">
           <h3 style="margin:0 0 8px;">基础设置与群聊占位</h3>
           <div class="setting-list">
-            ${renderSettingRow('enabled', activeRuleScope, false)}
             ${renderSettingRow('timezone', activeRuleScope, false)}
             ${renderSettingRow('command_prefix', activeRuleScope, false)}
             ${renderSettingRow('group_proactive_placeholder', activeRuleScope, false)}
@@ -1186,7 +1580,7 @@
       bodyHtml = `
         <div class="notice info">
           <strong>模型与清理机制（大白话拆解）：</strong>
-          <span>① 两个模型框都留空时，开箱即用自动跟着当前好友在 AstrBot 用的主聊模型走；想更省钱可以把「约定提取」单独换成便宜快的小模型；</span>
+          <span>① 模型下拉选第一项时，开箱即用自动跟着当前好友在 AstrBot 用的主聊模型走；想更省钱可以把「约定提取」单独换成便宜快的小模型；</span>
           <span>② 后台数据自动按保留天数清理过期流水与统计，绝不会误删还没到期的待履约约定，也绝不碰 AstrBot 主聊数据库。</span>
         </div>
         <div class="card"><div class="setting-list">
@@ -1195,16 +1589,16 @@
         </div></div>`;
     }
 
-    el.innerHTML = `${scopeBar}${subNav}${bodyHtml}`;
+    el.innerHTML = `${banner}${scopeBar}${subNav}${bodyHtml}`;
 
-    // Bind events without causing unnecessary full re-renders on text typing
-    el.querySelectorAll('[data-pick-scope]').forEach((b) => {
-      b.onclick = async () => {
-        activeRuleScope = b.getAttribute('data-pick-scope') || '';
+    bindScopeCapsuleBar(el, allow, {
+      onSelect: async (sc) => {
+        activeRuleScope = sc;
         personaData.warnings = [];
         await loadPersonas(activeRuleScope);
         renderRules();
-      };
+      },
+      onReorder: () => renderRules()
     });
     el.querySelectorAll('[data-cfg-sub]').forEach((b) => {
       b.onclick = () => { activeCfgSub = b.getAttribute('data-cfg-sub'); renderRules(); };
@@ -1222,13 +1616,20 @@
     });
 
     const refBtn = document.getElementById('btn-refresh-sessions');
-    if (refBtn) refBtn.onclick = async () => { await loadSessions(); renderRules(); showToast('已刷新好友会话列表', 'ok'); };
+    if (refBtn) refBtn.onclick = async () => { await loadSessions(); syncTopbarControls(); renderRules(); showToast('已刷新好友会话列表', 'ok'); };
     const addBtn = document.getElementById('btn-add-umo');
     if (addBtn) addBtn.onclick = () => {
-      const val = document.getElementById('manual-umo-input').value.trim();
+      let val = document.getElementById('manual-umo-input').value.trim();
+      if (val && !val.includes(':') && activePlatform && !/[\s\0]/.test(val)) {
+        val = `${activePlatform}:FriendMessage:${val}`;
+      }
       if (!/^[^:\s\0]+:FriendMessage:[^:\s\0]+$/.test(val) || val.toLowerCase().startsWith('webchat:')) {
-        showToast('请输入有效的真实好友 UMO（实例ID:FriendMessage:会话ID）', 'err', 4000);
+        showToast('请输入有效的好友 ID 或完整 UMO（实例ID:FriendMessage:好友ID）', 'err', 4000);
         return;
+      }
+      const p = scopeParts(val).platform;
+      if (p && p !== activePlatform && platforms.some((x) => x.id === p)) {
+        activePlatform = p;
       }
       config.private_allowlist = Array.from(new Set([...(config.private_allowlist || []), val]));
       setDirty(true);
@@ -1240,6 +1641,7 @@
         const cur = new Set(config.private_allowlist || []);
         if (cb.checked) cur.add(sc); else cur.delete(sc);
         config.private_allowlist = Array.from(cur);
+        if (!cb.checked && activeRuleScope === sc) activeRuleScope = '';
         setDirty(true);
         renderRules();
       };
@@ -1254,7 +1656,6 @@
       };
     });
 
-    // Range & preset sync for persona target chars
     const pRange = document.getElementById('persona-chars-range');
     const pNum = document.getElementById('persona-chars-num');
     if (pRange && pNum) {
@@ -1296,7 +1697,9 @@
       };
       input.onchange = handler;
       if (spec.type === 'string' || spec.type === 'text' || spec.type === 'int' || spec.type === 'float') {
-        input.oninput = handler;
+        if (input.tagName === 'INPUT' || input.tagName === 'TEXTAREA') {
+          input.oninput = handler;
+        }
       }
     });
 
@@ -1309,7 +1712,7 @@
       runWithLiveTimer('persona_ext', this, '精炼中', noteEl, '正在调用大模型提炼角色档案，已耗时', async () => {
         try {
           const res = await apiPost('persona/extract', {
-            scope: activeRuleScope || (config.private_allowlist || [])[0] || '',
+            scope: activeRuleScope || allow[0] || '',
             persona_id: pid, target_chars: tChars, provider_id: prov
           });
           setScopedValue('role_profile', res.profile, activeRuleScope);
@@ -1332,7 +1735,7 @@
       try {
         const pid = document.getElementById('persona-pick').value;
         const res = await apiPost('persona/raw', {
-          scope: activeRuleScope || (config.private_allowlist || [])[0] || '',
+          scope: activeRuleScope || allow[0] || '',
           persona_id: pid
         });
         setScopedValue('role_profile', res.profile, activeRuleScope);
@@ -1350,9 +1753,8 @@
   /* ===================== 4. 日志与用量 ===================== */
   function renderLogs() {
     const el = document.getElementById('panel-logs');
-    const allow = Array.isArray(config.private_allowlist) ? config.private_allowlist : [];
-    if (!activeLogScope && allow.length) activeLogScope = allow[0];
-    const scopeOpts = allow.map((s) => `<option value="${esc(s)}" ${s === activeLogScope ? 'selected' : ''}>${esc(s)}</option>`).join('');
+    const allow = scopesForActiveBot();
+    if (!activeLogScope || !allow.includes(activeLogScope)) activeLogScope = allow[0] || '';
     const ov = logsData.overview;
     const runs = (ov && Array.isArray(ov.runs)) ? ov.runs : [];
     const totalRuns = (ov && ov.total_runs) || 0;
@@ -1360,6 +1762,13 @@
 
     let bodyHtml = '';
     if (activeLogSub === 'runs') {
+      const capsuleBar = renderScopeCapsuleBar({
+        scopes: allow,
+        selectedScope: activeLogScope,
+        includeGlobal: false,
+        labelText: '查看好友日志：',
+        contextMode: 'logs'
+      });
       const runsRows = runs.length ? runs.map((r) => `
         <tr>
           <td style="white-space:nowrap;">${esc(r.time_str)}</td>
@@ -1370,10 +1779,11 @@
         </tr>`).join('') : '<tr><td colspan="5" class="muted">暂无主动尝试记录</td></tr>';
 
       bodyHtml = `
+        ${capsuleBar}
         <div class="card">
           <div class="card-hd">
             <h3 style="margin:0;">主动发送与闭嘴跳过历史</h3>
-            <select id="log-scope-select" style="max-width:340px;">${scopeOpts || '<option value="">无白名单会话</option>'}</select>
+            <span class="muted">${activeLogScope ? `${esc(scopeParts(activeLogScope).platform)} · ${esc(scopeParts(activeLogScope).friendId)}` : '请先勾选白名单好友'}</span>
           </div>
           <div style="overflow-x:auto;">
             <table>
@@ -1405,7 +1815,10 @@
       bodyHtml = `
         <div class="card">
           <div class="card-hd">
-            <h3 style="margin:0;">Token 与提示词缓存统计</h3>
+            <div>
+              <h3 style="margin:0;">Token 与提示词缓存统计</h3>
+              <div class="muted">统计全部机器人的后台模型消耗与提示词缓存命中情况</div>
+            </div>
             <div class="row">
               <select id="usage-days-select" style="width:auto;">
                 <option value="1" ${usageDays === 1 ? 'selected' : ''}>近 1 天</option>
@@ -1442,11 +1855,15 @@
       </div>
       ${bodyHtml}`;
 
+    if (activeLogSub === 'runs') {
+      bindScopeCapsuleBar(el, allow, {
+        onSelect: async (sc) => { activeLogScope = sc; logPage = 1; await loadLogsAndUsage(); },
+        onReorder: () => renderLogs()
+      });
+    }
     el.querySelectorAll('[data-log-sub]').forEach((b) => {
       b.onclick = () => { activeLogSub = b.getAttribute('data-log-sub'); renderLogs(); };
     });
-    const lSel = document.getElementById('log-scope-select');
-    if (lSel) lSel.onchange = async () => { activeLogScope = lSel.value; logPage = 1; await loadLogsAndUsage(); };
     const pBtn = document.getElementById('btn-log-prev');
     if (pBtn) pBtn.onclick = async () => { if (logPage > 1) { logPage -= 1; await loadLogsAndUsage(); } };
     const nBtn = document.getElementById('btn-log-next');
@@ -1470,15 +1887,21 @@
   }
 
   async function loadCommitments() {
-    const allow = Array.isArray(config.private_allowlist) ? config.private_allowlist : [];
-    if (!activeCmtScope && allow.length) activeCmtScope = allow[0];
-    commitmentsData = await apiGet('commitments', { scope: activeCmtScope });
+    const allow = scopesForActiveBot();
+    if (!activeCmtScope || !allow.includes(activeCmtScope)) activeCmtScope = allow[0] || '';
+    commitmentsData = activeCmtScope
+      ? await apiGet('commitments', { scope: activeCmtScope })
+      : { commitments: [], cursor: null };
     renderCommitments();
   }
 
   async function loadSessions() {
     const data = await apiGet('sessions', {});
     knownSessions = Array.isArray(data.sessions) ? data.sessions : [];
+    if (Array.isArray(data.platforms)) {
+      platforms = data.platforms;
+      if (!activePlatform) activePlatform = pickDefaultPlatform();
+    }
   }
 
   async function loadPersonas(sc) {
@@ -1492,8 +1915,8 @@
   }
 
   async function loadLogsAndUsage() {
-    const allow = Array.isArray(config.private_allowlist) ? config.private_allowlist : [];
-    if (!activeLogScope && allow.length) activeLogScope = allow[0];
+    const allow = scopesForActiveBot();
+    if (!activeLogScope || !allow.includes(activeLogScope)) activeLogScope = allow[0] || '';
     const [rad, usg] = await Promise.all([
       activeLogScope ? apiGet('radar', { scope: activeLogScope, page: logPage, page_size: 10 }) : Promise.resolve({ overview: null }),
       apiGet('usage/summary', { days: usageDays })
@@ -1503,11 +1926,23 @@
     renderLogs();
   }
 
-  async function refreshActiveTab() {
+  async function refreshActiveTab({ refreshMeta = false } = {}) {
+    if (refreshMeta && !dirty) {
+      const data = await apiGet('settings', {});
+      schema = data.schema || schema;
+      defaults = data.defaults || defaults;
+      config = data.config || config;
+      savedConfigSnapshot = JSON.parse(JSON.stringify(config));
+      providers = Array.isArray(data.providers) ? data.providers : providers;
+      platforms = Array.isArray(data.platforms) ? data.platforms : platforms;
+      activePlatform = pickDefaultPlatform();
+      syncTopbarControls();
+    }
     if (activeTab === 'radar') await loadRadar();
     else if (activeTab === 'commitments') await loadCommitments();
     else if (activeTab === 'rules') {
-      await Promise.all([loadSessions(), loadPersonas(activeRuleScope)]);
+      await Promise.all([loadSessions(), loadPersonas(activeRuleScope || scopesForActiveBot()[0] || '')]);
+      syncTopbarControls();
       renderRules();
     } else if (activeTab === 'logs') await loadLogsAndUsage();
   }
@@ -1532,22 +1967,21 @@
       schema = data.schema || {};
       defaults = data.defaults || {};
       config = data.config || {};
+      savedConfigSnapshot = JSON.parse(JSON.stringify(config));
       providers = Array.isArray(data.providers) ? data.providers : [];
+      platforms = Array.isArray(data.platforms) ? data.platforms : [];
       if (data.plugin && data.plugin.version) document.getElementById('version-badge').textContent = data.plugin.version;
 
-      const sw = document.getElementById('top-master-switch');
-      const toggleMaster = () => {
-        config.enabled = !Boolean(config.enabled);
-        setDirty(true);
-        if (activeTab === 'rules' && activeCfgSub === 'whitelist') renderRules();
-      };
-      sw.onclick = toggleMaster;
-      sw.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleMaster(); } };
+      activePlatform = pickDefaultPlatform();
+
+      const toggleBtn = document.getElementById('top-bot-toggle');
+      toggleBtn.onclick = toggleCurrentBot;
+      toggleBtn.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleCurrentBot(); } };
 
       syncTopbarControls();
       document.querySelectorAll('.tab-btn').forEach((b) => { b.onclick = () => switchTab(b.getAttribute('data-tab')); });
       document.getElementById('btn-save-all').onclick = saveAllConfig;
-      document.getElementById('btn-refresh-all').onclick = () => refreshActiveTab().catch((e) => showToast('刷新失败：' + e.message, 'err'));
+      document.getElementById('btn-refresh-all').onclick = () => refreshActiveTab({ refreshMeta: true }).catch((e) => showToast('刷新失败：' + e.message, 'err'));
       await refreshActiveTab();
     } catch (err) {
       document.getElementById('app').innerHTML = `<div class="notice err"><span>无法加载控制台：${esc(err && err.message ? err.message : String(err))}</span></div>`;

@@ -1,9 +1,9 @@
 {
-  "enabled": {
-    "type": "bool",
-    "default": false,
-    "description": "插件总开关",
-    "hint": "新装默认关闭，建议先配好白名单与角色人设并试跑预览满意后再开启"
+  "enabled_platforms": {
+    "type": "list",
+    "default": [],
+    "description": "已开启主动消息的机器人账号列表",
+    "hint": "填写机器人平台实例 ID（例如 qq、qq2），默认关闭；推荐直接在控制台顶部切换机器人并拨动开关后点击保存"
   },
   "timezone": {
     "type": "string",

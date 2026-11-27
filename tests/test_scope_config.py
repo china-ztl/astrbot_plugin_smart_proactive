@@ -14,11 +14,14 @@ from scope_config import (
     DELIVERY_MODES,
     PLUGIN_NAME,
     PLUGIN_VERSION,
+    configured_enabled_platforms,
     configured_private_scopes,
     inspect_raw_persona_warnings,
     is_in_quiet_hours,
+    is_platform_enabled,
     is_platform_running,
     is_scope_enabled,
+    list_platform_entries,
     load_schema,
     next_quiet_hours_end,
     parse_quiet_hours,
@@ -76,6 +79,8 @@ class TestScopeConfig(unittest.TestCase):
         schema = load_schema()
         defaults = schema_defaults()
         self.assertEqual(set(schema.keys()), set(defaults.keys()))
+        self.assertNotIn("enabled", schema)
+        self.assertEqual(defaults["enabled_platforms"], [])
         self.assertEqual(tuple(schema["delivery_mode"]["options"]), DELIVERY_MODES)
         self.assertEqual(defaults["delivery_mode"], "plain")
         self.assertFalse(defaults["group_proactive_placeholder"])
@@ -90,17 +95,40 @@ class TestScopeConfig(unittest.TestCase):
         self.assertIsNone(parse_scope("p1:UnknownType:1001"))
 
         root_cfg = {
-            "enabled": True,
-            "private_allowlist": ["p1:FriendMessage:1001", "p1:FriendMessage:1002", "p1:GroupMessage:999", "p1:FriendMessage:1001"],
+            "enabled_platforms": ["p1", "webchat"],
+            "private_allowlist": [
+                "p1:FriendMessage:1001",
+                "p1:FriendMessage:1002",
+                "p2:FriendMessage:1001",
+                "webchat:FriendMessage:abc",
+                "p1:GroupMessage:999",
+                "p1:FriendMessage:1001",
+            ],
             "cooldown_min_minutes": 180,
             "cooldown_max_minutes": 300,
             "session_overrides": '{"p1:FriendMessage:1002": {"enabled": false, "idle_minutes": 20}, "p1:FriendMessage:1001": {"delivery_mode": "builtin_tts", "cooldown_max_minutes": 0, "unknown_key": 123}}',
         }
-        self.assertEqual(configured_private_scopes(root_cfg), ["p1:FriendMessage:1001", "p1:FriendMessage:1002"])
+        self.assertEqual(configured_enabled_platforms(root_cfg), ["p1"])
+        self.assertTrue(is_platform_enabled(root_cfg, "p1"))
+        self.assertFalse(is_platform_enabled(root_cfg, "p2"))
+        self.assertFalse(is_platform_enabled(root_cfg, "webchat"))
+
+        self.assertEqual(
+            configured_private_scopes(root_cfg),
+            ["p1:FriendMessage:1001", "p1:FriendMessage:1002", "p2:FriendMessage:1001"],
+        )
         self.assertTrue(is_scope_enabled(root_cfg, "p1:FriendMessage:1001"))
         self.assertFalse(is_scope_enabled(root_cfg, "p1:FriendMessage:1002"))
+        self.assertFalse(is_scope_enabled(root_cfg, "p2:FriendMessage:1001"))
         self.assertFalse(is_scope_enabled(root_cfg, "p1:GroupMessage:999"))
-        self.assertFalse(is_scope_enabled({**root_cfg, "enabled": False}, "p1:FriendMessage:1001"))
+
+        # Turning bot OFF then back ON preserves allowlist & overrides cleanly (Option 4-1 A)
+        paused_cfg = {**root_cfg, "enabled_platforms": []}
+        self.assertFalse(is_scope_enabled(paused_cfg, "p1:FriendMessage:1001"))
+        resumed_cfg = {**paused_cfg, "enabled_platforms": ["p1", "p2"]}
+        self.assertTrue(is_scope_enabled(resumed_cfg, "p1:FriendMessage:1001"))
+        self.assertTrue(is_scope_enabled(resumed_cfg, "p2:FriendMessage:1001"))
+        self.assertFalse(is_scope_enabled(resumed_cfg, "p1:FriendMessage:1002"))
 
         eff1 = resolve_scope_config(root_cfg, "p1:FriendMessage:1001")
         self.assertEqual(eff1["delivery_mode"], "builtin_tts")
@@ -112,7 +140,7 @@ class TestScopeConfig(unittest.TestCase):
         self.assertEqual(eff_bad["delivery_mode"], "plain")
         self.assertEqual(eff_bad["typing_delay_mode"], "log")
 
-    def test_platform_liveness_check(self) -> None:
+    def test_platform_liveness_and_entries(self) -> None:
         class _EmptyCtx:
             pass
 
@@ -121,16 +149,35 @@ class TestScopeConfig(unittest.TestCase):
 
         class _LiveCtx:
             class platform_manager:
+                platforms_config = [
+                    {"id": "p_live", "type": "aiocqhttp", "enable": True},
+                    {"id": "p_stop", "type": "aiocqhttp", "enable": False},
+                    {"id": "webchat", "type": "webchat", "enable": True},
+                ]
                 platform_insts = [
                     _FakePlatform("p_live", "running"),
                     _FakePlatform("p_stop", "stopped"),
                     _FakePlatform("p_err", "error"),
+                    _FakePlatform("webchat", "running"),
                 ]
 
-        self.assertEqual(running_platform_ids(_LiveCtx()), {"p_live"})
+        self.assertEqual(running_platform_ids(_LiveCtx()), {"p_live", "webchat"})
         self.assertTrue(is_platform_running(_LiveCtx(), "p_live:FriendMessage:1001"))
         self.assertFalse(is_platform_running(_LiveCtx(), "p_stop:FriendMessage:1001"))
         self.assertFalse(is_platform_running(_LiveCtx(), "p_err:FriendMessage:1001"))
+
+        entries = list_platform_entries(
+            _LiveCtx(),
+            {"enabled_platforms": ["p_live"], "private_allowlist": ["p_extra:FriendMessage:888"]},
+            extra_scopes=["p_hist:FriendMessage:999", "webchat:FriendMessage:ignored"],
+        )
+        by_id = {e["id"]: e for e in entries}
+        self.assertNotIn("webchat", by_id)
+        self.assertEqual(by_id["p_live"], {"id": "p_live", "running": True, "enabled": True, "adapter_type": "aiocqhttp"})
+        self.assertEqual(by_id["p_stop"], {"id": "p_stop", "running": False, "enabled": False, "adapter_type": "aiocqhttp"})
+        self.assertEqual(by_id["p_err"]["running"], False)
+        self.assertIn("p_extra", by_id)
+        self.assertIn("p_hist", by_id)
 
     def test_suppress_future_task_locally_without_mutating_shared_toolset(self) -> None:
         shared = _FakeToolSet([_FakeTool("search"), _FakeTool(ASTRBOT_FUTURE_TASK_TOOL)])
@@ -138,7 +185,7 @@ class TestScopeConfig(unittest.TestCase):
         req_group = _FakeReq(shared)
 
         cfg = {
-            "enabled": True,
+            "enabled_platforms": ["p1"],
             "private_allowlist": ["p1:FriendMessage:1001"],
             "commitment_enabled": True,
             "suppress_future_task": True,

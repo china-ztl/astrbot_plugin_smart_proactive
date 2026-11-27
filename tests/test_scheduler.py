@@ -30,7 +30,7 @@ class TestScheduler(unittest.TestCase):
         self.scope = "p1:FriendMessage:1001"
         self.zone = resolve_zone("Asia/Shanghai")
         self.root_cfg: dict = {
-            "enabled": True,
+            "enabled_platforms": ["p1"],
             "timezone": "Asia/Shanghai",
             "private_allowlist": [self.scope],
             "idle_minutes": 45,
@@ -97,6 +97,15 @@ class TestScheduler(unittest.TestCase):
         self.assertEqual(preview["messages"], ["你好呀", "今天怎么样"])
         self.assertEqual(len(self.sent_batches), 0)
         self.assertEqual(self.storage.get_state(self.scope)["unanswered_count"], 0)
+
+        # Disabling platform reports platform_disabled while dry_run still works
+        self.root_cfg["enabled_platforms"] = []
+        ov_off = self.sched.overview(self.scope, now=noon)
+        self.assertEqual(ov_off["status_code"], "platform_disabled")
+        self.llm_reply_queue.append('{"should_send": true, "reason": "平台关闭试跑", "messages": ["嗨"]}')
+        prev_off = asyncio.run(self.sched.trigger_once(self.scope, dry_run=True, now=noon))
+        self.assertTrue(prev_off["ok"])
+        self.root_cfg["enabled_platforms"] = ["p1"]
 
     def test_commitment_hold_window_and_upcoming_injection(self) -> None:
         now_dt = datetime(2026, 11, 28, 14, 0, tzinfo=self.zone)

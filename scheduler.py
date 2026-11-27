@@ -17,11 +17,14 @@ if __package__:
         parse_proactive_response,
     )
     from .scope_config import (
+        configured_private_scopes,
         is_in_quiet_hours,
+        is_platform_enabled,
         is_scope_enabled,
         next_quiet_hours_end,
         resolve_scope_config,
         resolve_zone,
+        scope_platform_id,
     )
     from .storage import Storage
 else:
@@ -32,11 +35,14 @@ else:
         parse_proactive_response,
     )
     from scope_config import (
+        configured_private_scopes,
         is_in_quiet_hours,
+        is_platform_enabled,
         is_scope_enabled,
         next_quiet_hours_end,
         resolve_scope_config,
         resolve_zone,
+        scope_platform_id,
     )
     from storage import Storage
 
@@ -578,7 +584,7 @@ class ProactiveScheduler:
         root_cfg = self._root_config()
         cfg = self._eff_cfg(scope)
         if not dry_run and not is_scope_enabled(root_cfg, scope):
-            return {"ok": False, "status": "disabled", "message": "请先开启插件总开关并将该会话加入私聊白名单"}
+            return {"ok": False, "status": "disabled", "message": "请先在顶部开启对应机器人开关并将该会话加入私聊白名单"}
 
         instant = datetime.fromtimestamp(float(now), tz=_UTC) if isinstance(now, (int, float)) else (
             now.astimezone(_UTC) if isinstance(now, datetime) and now.tzinfo else (
@@ -964,8 +970,12 @@ class ProactiveScheduler:
         max_unans = int(cfg.get("max_unanswered", 3))
         daily_max = int(cfg.get("daily_max", 4))
 
-        if not scope_on:
-            status_code, status_text = "disabled", "未启用或不在白名单"
+        if not is_platform_enabled(root_cfg, scope_platform_id(scope)):
+            status_code, status_text = "platform_disabled", "当前机器人开关未开启"
+        elif scope not in configured_private_scopes(root_cfg):
+            status_code, status_text = "disabled", "不在私聊白名单"
+        elif not scope_on:
+            status_code, status_text = "scope_paused", "此好友已单独暂停"
         elif not platform_live:
             status_code, status_text = "platform_offline", "平台已停 / 离线"
         elif in_quiet:

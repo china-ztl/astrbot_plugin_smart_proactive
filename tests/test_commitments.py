@@ -25,7 +25,7 @@ class TestCommitments(unittest.TestCase):
         self.zone = resolve_zone("Asia/Shanghai")
 
     def _cfg(self, _scope: str) -> dict:
-        return resolve_scope_config({"enabled": True, "private_allowlist": [self.scope], "quiet_hours": "23:30-07:30"})
+        return resolve_scope_config({"enabled_platforms": ["p1"], "private_allowlist": [self.scope], "quiet_hours": "23:30-07:30"})
 
     def test_anti_loop_excludes_proactive_from_pending_delta_and_debounce(self) -> None:
         cm = CommitmentManager(self.storage, self._cfg)

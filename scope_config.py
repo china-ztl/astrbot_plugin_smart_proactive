@@ -183,13 +183,9 @@ def resolve_scope_config(root_config: Mapping[str, Any] | None, scope: str | Non
             if key in OVERRIDABLE_KEYS:
                 cfg[key] = val
 
-    cfg["enabled"] = _as_bool(cfg.get("enabled"), False)
     cfg["timezone"] = str(cfg.get("timezone") or "Asia/Shanghai").strip() or "Asia/Shanghai"
-    raw_allow = cfg.get("private_allowlist")
-    cfg["private_allowlist"] = [
-        s for s in (raw_allow if isinstance(raw_allow, (list, tuple)) else [])
-        if is_private_scope(s)
-    ]
+    cfg["enabled_platforms"] = configured_enabled_platforms(cfg)
+    cfg["private_allowlist"] = configured_private_scopes(cfg)
 
     cfg["idle_minutes"] = _clamp_int(cfg.get("idle_minutes"), 0, 10080, 45)
     cfg["cooldown_min_minutes"] = _clamp_int(cfg.get("cooldown_min_minutes"), 1, 43200, 180)
@@ -252,8 +248,34 @@ def resolve_scope_config(root_config: Mapping[str, Any] | None, scope: str | Non
     return cfg
 
 
+def configured_enabled_platforms(root_config: Mapping[str, Any] | None) -> list[str]:
+    """Return deduplicated enabled platform IDs (excluding `webchat`)."""
+    if not isinstance(root_config, Mapping):
+        return []
+    raw = root_config.get("enabled_platforms")
+    if not isinstance(raw, (list, tuple)):
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in raw:
+        if isinstance(item, str):
+            pid = item.strip()
+            if pid and pid.lower() != "webchat" and pid not in seen:
+                seen.add(pid)
+                out.append(pid)
+    return out
+
+
+def is_platform_enabled(root_config: Mapping[str, Any] | None, platform_id: str) -> bool:
+    """Check whether `platform_id` is explicitly enabled in `enabled_platforms`."""
+    pid = str(platform_id or "").strip()
+    if not pid or pid.lower() == "webchat":
+        return False
+    return pid in configured_enabled_platforms(root_config)
+
+
 def configured_private_scopes(root_config: Mapping[str, Any] | None) -> list[str]:
-    """Return deduplicated valid private UMOs in `private_allowlist`."""
+    """Return deduplicated valid private UMOs in `private_allowlist` (excluding `webchat`)."""
     if not isinstance(root_config, Mapping):
         return []
     raw = root_config.get("private_allowlist")
@@ -264,17 +286,24 @@ def configured_private_scopes(root_config: Mapping[str, Any] | None) -> list[str
     for item in raw:
         if isinstance(item, str):
             cand = item.strip()
-            if cand not in seen and is_private_scope(cand):
+            if (
+                cand
+                and cand not in seen
+                and is_private_scope(cand)
+                and scope_platform_id(cand).lower() != "webchat"
+            ):
                 seen.add(cand)
                 out.append(cand)
     return out
 
 
 def is_scope_enabled(root_config: Mapping[str, Any] | None, scope: str) -> bool:
-    """MVP v1.0 scope gate: private chats in allowlist when global and per-scope enabled are True."""
-    if not isinstance(root_config, Mapping) or root_config.get("enabled") is not True:
+    """Scope gate: private chat in allowlist, owning bot enabled, and not individually paused."""
+    if not isinstance(root_config, Mapping):
         return False
     if not is_private_scope(scope):
+        return False
+    if not is_platform_enabled(root_config, scope_platform_id(scope)):
         return False
     if scope not in configured_private_scopes(root_config):
         return False
@@ -282,6 +311,59 @@ def is_scope_enabled(root_config: Mapping[str, Any] | None, scope: str) -> bool:
     if scope in overrides and overrides[scope].get("enabled") is False:
         return False
     return True
+
+
+def list_platform_entries(
+    context: Any,
+    root_config: Mapping[str, Any] | None = None,
+    extra_scopes: tuple[str, ...] | list[str] = (),
+) -> list[dict[str, Any]]:
+    """List known bot platform instances (excluding `webchat`) with running & enabled states."""
+    ordered_ids: list[str] = []
+    seen: set[str] = set()
+    adapter_type_map: dict[str, str] = {}
+
+    def _add_pid(raw_pid: Any, adapter_type: Any = "") -> None:
+        pid = str(raw_pid or "").strip()
+        if not pid or pid.lower() == "webchat":
+            return
+        if pid not in seen:
+            seen.add(pid)
+            ordered_ids.append(pid)
+        atype = str(adapter_type or "").strip()
+        if atype and pid not in adapter_type_map:
+            adapter_type_map[pid] = atype
+
+    pm = getattr(context, "platform_manager", None)
+    if pm is not None:
+        for cfg_item in getattr(pm, "platforms_config", None) or ():
+            if isinstance(cfg_item, Mapping):
+                _add_pid(cfg_item.get("id"), cfg_item.get("type", ""))
+        for inst in getattr(pm, "platform_insts", None) or ():
+            try:
+                meta = inst.meta() if hasattr(inst, "meta") and callable(inst.meta) else None
+                _add_pid(getattr(meta, "id", ""), getattr(meta, "name", ""))
+            except Exception:
+                continue
+
+    for pid in configured_enabled_platforms(root_config):
+        _add_pid(pid)
+    for sc in configured_private_scopes(root_config):
+        _add_pid(scope_platform_id(sc))
+    for sc in extra_scopes:
+        _add_pid(scope_platform_id(sc))
+
+    running_ids = running_platform_ids(context)
+    enabled_set = set(configured_enabled_platforms(root_config))
+    return [
+        {
+            "id": pid,
+            "running": True if running_ids is None else (pid in running_ids),
+            "enabled": pid in enabled_set,
+            "adapter_type": adapter_type_map.get(pid, ""),
+        }
+        for pid in ordered_ids
+    ]
 
 
 def running_platform_ids(context: Any) -> set[str] | None:

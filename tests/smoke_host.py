@@ -46,8 +46,21 @@ async def smoke(root: Path, source: Path) -> None:
 
     context = SimpleNamespace(
         registered_web_apis=[],
-        provider_manager=SimpleNamespace(provider_insts=[]),
-        platform_manager=SimpleNamespace(platform_insts=[]),
+        provider_manager=SimpleNamespace(
+            provider_insts=[
+                SimpleNamespace(meta=lambda: SimpleNamespace(id="my/model-a", model="model-a"))
+            ]
+        ),
+        platform_manager=SimpleNamespace(
+            platforms_config=[
+                {"id": "p1", "enable": True, "type": "aiocqhttp"},
+                {"id": "p2", "enable": False, "type": "aiocqhttp"},
+            ],
+            platform_insts=[
+                SimpleNamespace(status="running", meta=lambda: SimpleNamespace(id="p1", name="aiocqhttp")),
+                SimpleNamespace(status="running", meta=lambda: SimpleNamespace(id="webchat", name="webchat")),
+            ],
+        ),
         conversation_manager=SimpleNamespace(
             get_filtered_conversations=AsyncMock(
                 return_value=([SimpleNamespace(user_id="p1:FriendMessage:1001", title="好友A")], 1)
@@ -117,12 +130,18 @@ async def smoke(root: Path, source: Path) -> None:
                 handler, _ = _match_registered_web_api(context.registered_web_apis, route, method)
                 assert handler is not None, f"Missing route {method} {route}"
 
-            # 2. Settings GET/POST persistence
+            # 2. Settings GET/POST persistence + clean provider/platform shapes
             getter, _ = _match_registered_web_api(context.registered_web_apis, f"{name}/settings", "GET")
             setter, _ = _match_registered_web_api(context.registered_web_apis, f"{name}/settings", "POST")
             settings_data = (await getter())["data"]
+            assert settings_data["providers"] == [{"id": "my/model-a", "label": "my/model-a"}], settings_data["providers"]
+            plat_by_id = {p["id"]: p for p in settings_data["platforms"]}
+            assert "webchat" not in plat_by_id, plat_by_id
+            assert plat_by_id["p1"]["running"] is True and plat_by_id["p1"]["enabled"] is False
+            assert plat_by_id["p2"]["running"] is False and plat_by_id["p2"]["enabled"] is False
+
             cfg = settings_data["config"]
-            cfg["enabled"] = True
+            cfg["enabled_platforms"] = ["p1"]
             cfg["private_allowlist"] = ["p1:FriendMessage:1001"]
             cfg["idle_minutes"] = 30
             with patch(f"{module}.request", SimpleNamespace(json=AsyncMock(return_value=cfg))):
@@ -132,7 +151,7 @@ async def smoke(root: Path, source: Path) -> None:
             stored = root / "data" / "config" / f"{name}_config.json"
             saved_json = json.loads(stored.read_text(encoding="utf-8-sig"))
             assert saved_json["idle_minutes"] == 30
-            assert AstrBotConfig(config_path=str(stored), schema=settings_data["schema"])["enabled"] is True
+            assert AstrBotConfig(config_path=str(stored), schema=settings_data["schema"])["enabled_platforms"] == ["p1"]
 
             # 3. Session discovery
             sess_handler, _ = _match_registered_web_api(context.registered_web_apis, f"{name}/sessions", "GET")
