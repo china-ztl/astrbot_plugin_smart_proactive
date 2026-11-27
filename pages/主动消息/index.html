@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>主动消息（真人感，不机械）控制台</title>
+  <script src="/api/plugin/page/bridge-sdk.js"></script>
+  <style>
+    :root {
+      --bg: #f5f7fb;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #1e293b;
+      --muted: #64748b;
+      --primary: #4f46e5;
+      --primary-soft: #eef2ff;
+      --ok: #059669;
+      --ok-soft: #ecfdf5;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --err: #dc2626;
+      --err-soft: #fef2f2;
+      --moon: #7c3aed;
+      --moon-soft: #f5f3ff;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      font-size: 14px;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand h1 { margin: 0; font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: #f1f5f9; color: var(--muted); white-space: nowrap; flex-shrink: 0;
+    }
+    .badge.ok { background: var(--ok-soft); color: var(--ok); }
+    .badge.warn { background: var(--warn-soft); color: var(--warn); }
+    .badge.err { background: var(--err-soft); color: var(--err); }
+    .badge.primary { background: var(--primary-soft); color: var(--primary); }
+    .badge.moon { background: var(--moon-soft); color: var(--moon); border: 1px solid #ddd6fe; }
+    .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .tabs {
+      display: flex; gap: 6px; padding: 12px 20px 0; max-width: 1260px; margin: 0 auto; flex-wrap: wrap;
+    }
+    .tab-btn {
+      border: 1px solid var(--border); background: var(--card); color: var(--muted);
+      padding: 8px 16px; border-radius: 10px 10px 0 0; cursor: pointer; font-weight: 600; font-size: 14px;
+    }
+    .tab-btn.active {
+      background: var(--primary); color: #fff; border-color: var(--primary);
+    }
+    .container { max-width: 1260px; margin: 0 auto; padding: 16px 20px 48px; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 16px; box-shadow: var(--shadow); margin-bottom: 16px;
+    }
+    .card-hd { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+    .card-title { font-size: 15px; font-weight: 700; margin: 0; word-break: break-all; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      border: 1px solid var(--border); background: #fff; color: var(--text);
+      padding: 7px 13px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .btn:hover { background: #f8fafc; }
+    .btn.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn.primary:hover { background: #4338ca; }
+    .btn.ok { background: var(--ok); color: #fff; border-color: var(--ok); }
+    .btn.warn { background: var(--warn); color: #fff; border-color: var(--warn); }
+    .btn.danger { background: #fff; color: var(--err); border-color: #fecaca; }
+    .btn.sm { padding: 4px 10px; font-size: 12px; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    input[type="text"], input[type="number"], select, textarea {
+      width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+      font-family: inherit; font-size: 13px; background: #fff; color: var(--text);
+    }
+    textarea { resize: vertical; min-height: 74px; }
+    .field-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+    .field {
+      border: 1px solid #f1f5f9; border-radius: 10px; padding: 11px 12px; background: #fafcff;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .field.overridden { border-color: #c7d2fe; background: #f5f7ff; }
+    .field-label { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; }
+    .kv-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
+    .kv { background: #f8fafc; border-radius: 8px; padding: 8px 10px; }
+    .kv .k { font-size: 11px; color: var(--muted); }
+    .kv .v { font-size: 14px; font-weight: 700; margin-top: 2px; }
+    .sub-list { margin-top: 10px; border-top: 1px dashed var(--border); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .cmt-item {
+      border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: #fcfdff;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .moon-toggle {
+      display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px;
+      font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid var(--border); background: #f8fafc; color: var(--muted);
+    }
+    .moon-toggle.on {
+      background: var(--moon-soft); color: var(--moon); border-color: #c4b5fd;
+    }
+    .notice {
+      padding: 10px 14px; border-radius: 10px; font-size: 13px; margin-bottom: 12px;
+      border: 1px solid var(--border); background: #f8fafc;
+    }
+    .notice.warn { background: var(--warn-soft); border-color: #fde68a; color: #92400e; }
+    .notice.err { background: var(--err-soft); border-color: #fecaca; color: #991b1b; }
+    .notice.ok { background: var(--ok-soft); border-color: #a7f3d0; color: #065f46; }
+    .preview-box {
+      margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #eef2ff; border: 1px solid #c7d2fe;
+    }
+    .bubble {
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 6px 10px; margin-top: 6px;
+      display: inline-block; max-width: 100%; word-break: break-word;
+    }
+    .split-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; }
+    @media (max-width: 860px) { .split-layout { grid-template-columns: 1fr; } }
+    .scope-nav { display: flex; flex-direction: column; gap: 6px; }
+    .scope-item {
+      text-align: left; border: 1px solid var(--border); background: #fff; border-radius: 9px;
+      padding: 8px 10px; cursor: pointer; font-size: 13px; word-break: break-all;
+    }
+    .scope-item.active { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: 700; }
+    .sess-check {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px; background: #fff;
+    }
+    .sess-check label { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; cursor: pointer; }
+    .sess-check .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chip-wrap { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .stat-chip {
+      display: inline-flex; align-items: center; gap: 6px; max-width: 260px;
+      padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: #f8fafc; font-size: 12px;
+    }
+    .stat-chip .chip-name {
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+    }
+    .stat-chip .chip-cnt {
+      flex-shrink: 0; font-weight: 700; color: var(--primary);
+    }
+    .toast {
+      position: fixed; right: 20px; bottom: 20px; z-index: 99; padding: 10px 16px; border-radius: 10px;
+      background: #0f172a; color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,0.2);
+      display: none; max-width: 380px;
+    }
+    .toast.show { display: block; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; background: #f8fafc; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>主动消息（真人感，不机械）</h1>
+      <span class="badge primary" id="version-badge">v0.1.0</span>
+      <span class="badge" id="global-status-badge">加载中...</span>
+      <span class="badge warn" id="dirty-badge" style="display:none;">有未保存修改</span>
+    </div>
+    <div class="top-actions">
+      <button class="btn" id="btn-refresh-all" type="button">刷新状态</button>
+      <button class="btn primary" id="btn-save-all" type="button">保存全部配置</button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="radar" type="button">实时雷达</button>
+    <button class="tab-btn" data-tab="commitments" type="button">约定队列</button>
+    <button class="tab-btn" data-tab="rules" type="button">规则与会话覆写</button>
+    <button class="tab-btn" data-tab="logs" type="button">日志与用量</button>
+  </nav>
+
+  <main class="container" id="app">
+    <section id="panel-radar" class="panel active"></section>
+    <section id="panel-commitments" class="panel"></section>
+    <section id="panel-rules" class="panel"></section>
+    <section id="panel-logs" class="panel"></section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const OVERRIDABLE_KEYS = new Set([
+    'enabled', 'idle_minutes', 'cooldown_min_minutes', 'cooldown_max_minutes',
+    'daily_max', 'max_unanswered', 'quiet_hours', 'dedup_days',
+    'night_sleep_mute_enabled', 'night_sleep_start_hour',
+    'night_sleep_grace_minutes', 'night_sleep_grace_max_msgs',
+    'commitment_enabled', 'commitment_sync_debounce_seconds',
+    'commitment_sync_max_wait_seconds', 'commitment_hold_hours',
+    'commitment_max_horizon_hours', 'commitment_forbid_quiet_hours',
+    'suppress_future_task', 'role_profile_enabled', 'role_profile',
+    'role_profile_source_id', 'role_profile_source_hash',
+    'persona_extract_target_chars', 'persona_extract_provider_id',
+    'style_prompt', 'delivery_mode', 'tts_always_send_text',
+    'write_history', 'history_turns', 'segmentation_enabled',
+    'segment_max_bubbles', 'typing_delay_mode', 'typing_delay_min',
+    'typing_delay_max', 'interrupt_on_user_msg',
+    'proactive_provider_id', 'proactive_fallback_provider_id',
+    'extract_provider_id', 'extract_fallback_provider_id',
+    'llm_timeout_seconds', 'auto_retries'
+  ]);
+
+  const RULE_GROUPS = [
+    {
+      title: '1. 基础与总开关',
+      keys: ['enabled', 'timezone', 'command_prefix']
+    },
+    {
+      title: '2. 日常主动与夜间防打扰',
+      keys: [
+        'idle_minutes', 'cooldown_min_minutes', 'cooldown_max_minutes',
+        'daily_max', 'max_unanswered', 'quiet_hours', 'dedup_days',
+        'night_sleep_mute_enabled', 'night_sleep_start_hour',
+        'night_sleep_grace_minutes', 'night_sleep_grace_max_msgs'
+      ]
+    },
+    {
+      title: '3. 对话约定回拨与免打扰穿透',
+      keys: [
+        'commitment_enabled', 'commitment_sync_debounce_seconds',
+        'commitment_sync_max_wait_seconds', 'commitment_hold_hours',
+        'commitment_max_horizon_hours', 'commitment_forbid_quiet_hours',
+        'suppress_future_task'
+      ]
+    },
+    {
+      title: '4. 人设读取与一次性 AI 精炼',
+      isPersonaWorkbench: true,
+      keys: [
+        'role_profile_enabled', 'persona_extract_target_chars',
+        'persona_extract_provider_id', 'role_profile',
+        'role_profile_source_id', 'role_profile_source_hash', 'style_prompt'
+      ]
+    },
+    {
+      title: '5. 输出方式、语音与主动气泡分段（仅作用于主动消息）',
+      keys: [
+        'delivery_mode', 'tts_always_send_text', 'write_history', 'history_turns',
+        'segmentation_enabled', 'segment_max_bubbles', 'typing_delay_mode',
+        'typing_delay_min', 'typing_delay_max', 'interrupt_on_user_msg'
+      ]
+    },
+    {
+      title: '6. 模型路由与数据维护',
+      keys: [
+        'proactive_provider_id', 'proactive_fallback_provider_id',
+        'extract_provider_id', 'extract_fallback_provider_id',
+        'llm_timeout_seconds', 'auto_retries',
+        'message_retention_days', 'usage_retention_days'
+      ]
+    },
+    {
+      title: '7. 群聊主动（筹备中占位）',
+      keys: ['group_proactive_placeholder']
+    }
+  ];
+
+  // Ensure every schema key is tracked explicitly in UI mapping
+  const ALL_UI_CONFIG_KEYS = [
+    'enabled', 'timezone', 'private_allowlist', 'session_overrides',
+    'idle_minutes', 'cooldown_min_minutes', 'cooldown_max_minutes',
+    'daily_max', 'max_unanswered', 'quiet_hours', 'dedup_days',
+    'night_sleep_mute_enabled', 'night_sleep_start_hour',
+    'night_sleep_grace_minutes', 'night_sleep_grace_max_msgs',
+    'commitment_enabled', 'commitment_sync_debounce_seconds',
+    'commitment_sync_max_wait_seconds', 'commitment_hold_hours',
+    'commitment_max_horizon_hours', 'commitment_forbid_quiet_hours',
+    'suppress_future_task', 'role_profile_enabled', 'role_profile',
+    'role_profile_source_id', 'role_profile_source_hash',
+    'persona_extract_target_chars', 'persona_extract_provider_id',
+    'style_prompt', 'delivery_mode', 'tts_always_send_text',
+    'write_history', 'history_turns', 'segmentation_enabled',
+    'segment_max_bubbles', 'typing_delay_mode', 'typing_delay_min',
+    'typing_delay_max', 'interrupt_on_user_msg',
+    'proactive_provider_id', 'proactive_fallback_provider_id',
+    'extract_provider_id', 'extract_fallback_provider_id',
+    'llm_timeout_seconds', 'auto_retries',
+    'message_retention_days', 'usage_retention_days',
+    'command_prefix', 'group_proactive_placeholder'
+  ];
+
+  let api = null;
+  let schema = {};
+  let defaults = {};
+  let config = {};
+  let providers = [];
+  let knownSessions = [];
+  let radarCards = [];
+  let activeTab = 'radar';
+  let activeRuleScope = ''; // '' means global default
+  let activeCmtScope = '';
+  let activeLogScope = '';
+  let logPage = 1;
+  let usageDays = 7;
+  let cmtFilter = 'all';
+  let previewMap = {};
+  let personaData = { current: null, personas: [], persona_changed: false, warnings: [] };
+  let commitmentsData = { commitments: [], cursor: null };
+  let logsData = { overview: null };
+  let usageData = null;
+  let dirty = false;
+
+  function esc(val) {
+    return String(val == null ? '' : val)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function showToast(msg, durationMs) {
+    const el = document.getElementById('toast');
+    el.textContent = String(msg || '');
+    el.classList.add('show');
+    clearTimeout(showToast._timer);
+    showToast._timer = setTimeout(() => el.classList.remove('show'), durationMs || 3200);
+  }
+
+  function setDirty(flag) {
+    dirty = Boolean(flag);
+    const el = document.getElementById('dirty-badge');
+    if (el) el.style.display = dirty ? 'inline-flex' : 'none';
+  }
+
+  function getBridge() {
+    return window.AstrBotPluginView || window.astrbotPluginView || null;
+  }
+
+  function unwrapRes(res) {
+    if (!res || typeof res !== 'object') throw new Error('接口返回格式无效');
+    if (res.status && res.status !== 'ok') {
+      throw new Error(res.message || '请求失败');
+    }
+    return res.data !== undefined ? res.data : res;
+  }
+
+  async function apiGet(path, params) {
+    const res = await api.apiGet(path, params || {});
+    return unwrapRes(res);
+  }
+
+  async function apiPost(path, body) {
+    const res = await api.apiPost(path, body || {});
+    return unwrapRes(res);
+  }
+
+  function parseOverrides() {
+    try {
+      const parsed = JSON.parse(String(config.session_overrides || '{}').trim() || '{}');
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch (_e) {
+      return {};
+    }
+  }
+
+  function writeOverrides(mapObj) {
+    config.session_overrides = JSON.stringify(mapObj || {}, null, 2);
+  }
+
+  function getEffectiveValue(key, scope) {
+    if (scope && OVERRIDABLE_KEYS.has(key)) {
+      const ov = parseOverrides();
+      if (ov[scope] && Object.prototype.hasOwnProperty.call(ov[scope], key)) {
+        return { value: ov[scope][key], overridden: true };
+      }
+    }
+    const val = Object.prototype.hasOwnProperty.call(config, key) ? config[key] : defaults[key];
+    return { value: val, overridden: false };
+  }
+
+  function setScopedValue(key, value, scope) {
+    if (!scope) {
+      config[key] = value;
+    } else if (OVERRIDABLE_KEYS.has(key)) {
+      const ov = parseOverrides();
+      if (!ov[scope] || typeof ov[scope] !== 'object') ov[scope] = {};
+      ov[scope][key] = value;
+      writeOverrides(ov);
+    }
+    setDirty(true);
+  }
+
+  function clearScopedKey(key, scope) {
+    if (!scope) return;
+    const ov = parseOverrides();
+    if (ov[scope] && Object.prototype.hasOwnProperty.call(ov[scope], key)) {
+      delete ov[scope][key];
+      if (Object.keys(ov[scope]).length === 0) delete ov[scope];
+      writeOverrides(ov);
+      setDirty(true);
+      renderRules();
+    }
+  }
+
+  function statusBadgeHtml(code, text) {
+    if (code === 'platform_offline') return `<span class="badge warn">⚠ ${esc(text || '平台已停 / 离线')}</span>`;
+    if (code === 'active') return `<span class="badge ok">● ${esc(text)}</span>`;
+    if (code === 'commitment_hold') return `<span class="badge primary">⏳ ${esc(text)}</span>`;
+    if (code === 'sleep_muted' || code === 'quiet_hours') return `<span class="badge moon">🌙 ${esc(text)}</span>`;
+    if (code === 'disabled') return `<span class="badge err">${esc(text)}</span>`;
+    return `<span class="badge">${esc(text)}</span>`;
+  }
+
+  function updateHeaderBadges() {
+    const gBadge = document.getElementById('global-status-badge');
+    if (gBadge) {
+      gBadge.className = 'badge ' + (config.enabled ? 'ok' : 'warn');
+      gBadge.textContent = config.enabled ? '插件已开启' : '插件总开关未开启';
+    }
+  }
+
+  async function saveAllConfig() {
+    const btn = document.getElementById('btn-save-all');
+    btn.disabled = true;
+    try {
+      const payload = {};
+      for (const k of ALL_UI_CONFIG_KEYS) {
+        if (Object.prototype.hasOwnProperty.call(config, k)) {
+          payload[k] = config[k];
+        } else if (Object.prototype.hasOwnProperty.call(defaults, k)) {
+          payload[k] = defaults[k];
+        }
+      }
+      const data = await apiPost('settings', payload);
+      if (data && data.config) config = data.config;
+      setDirty(false);
+      updateHeaderBadges();
+      showToast('全部配置已保存生效');
+      await refreshActiveTab();
+    } catch (err) {
+      showToast('保存失败：' + err.message, 4500);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function renderRadar() {
+    const el = document.getElementById('panel-radar');
+    const allow = Array.isArray(config.private_allowlist) ? config.private_allowlist : [];
+    if (!allow.length) {
+      el.innerHTML = `
+        <div class="card">
+          <h3>还没有纳管的私聊会话</h3>
+          <p class="muted">先去「规则与会话覆写」标签里勾选要开启主动消息的好友会话（或手动填入 UMO），保存后这里会实时显示倒计时、短程约定避让和试跑预览。</p>
+          <button class="btn primary" type="button" id="radar-go-rules">去添加私聊白名单</button>
+        </div>`;
+      const goBtn = document.getElementById('radar-go-rules');
+      if (goBtn) goBtn.onclick = () => switchTab('rules');
+      return;
+    }
+
+    const cardsHtml = radarCards.map((ov) => {
+      const sc = ov.scope;
+      const pv = previewMap[sc];
+      const pending = Array.isArray(ov.pending_commitments) ? ov.pending_commitments : [];
+      const pendingHtml = pending.length
+        ? pending.slice(0, 4).map((c) => `
+          <div class="cmt-item">
+            <div class="row" style="justify-content:space-between;">
+              <span><strong>[${esc(c.due_str)}]</strong> ${esc(c.summary)}</span>
+              <button class="moon-toggle ${c.bypass_quiet_hours ? 'on' : ''}" data-act="toggle-bypass" data-scope="${esc(sc)}" data-id="${c.id}" type="button" title="点击切换免打扰期间是否允许提醒">
+                ${c.bypass_quiet_hours ? '🌙 免打扰时段仍会提醒' : '免打扰顺延'}
+              </button>
+            </div>
+            <div class="muted">${c.time_precision === 'exact' ? '精确钟点' : '事件估算'} · 推迟 ${c.defer_count}/3${c.is_deferred ? ' · 已推迟至 ' + esc(c.next_check_str) : ''}</div>
+          </div>`).join('')
+        : '<div class="muted">暂无待履约约定</div>';
+
+      const previewHtml = pv ? `
+        <div class="preview-box">
+          <div class="row" style="justify-content:space-between;">
+            <strong>试跑预览结果（未真实发送）</strong>
+            <span class="muted">${esc(pv.track)} · ${pv.duration_ms || 0} ms</span>
+          </div>
+          <div style="margin-top:4px;">判定：<strong>${pv.should_send ? '可以开口' : '模型决定闭嘴'}</strong> — ${esc(pv.reason || '')}</div>
+          ${(pv.messages || []).map((m) => `<div><span class="bubble">${esc(m)}</span></div>`).join('')}
+        </div>` : '';
+
+      return `
+        <div class="card">
+          <div class="card-hd">
+            <div>
+              <h3 class="card-title">${esc(sc)}</h3>
+              <div style="margin-top:6px;">${statusBadgeHtml(ov.status_code, ov.status_text)}</div>
+            </div>
+          </div>
+          <div class="kv-list">
+            <div class="kv"><div class="k">今日日常已发</div><div class="v">${ov.today_routine_sent} / ${ov.daily_max}</div></div>
+            <div class="kv"><div class="k">连续未回复</div><div class="v">${ov.unanswered_count} / ${ov.max_unanswered}</div></div>
+            <div class="kv"><div class="k">下次日常窗口</div><div class="v">${esc(ov.next_routine_str)}</div></div>
+            <div class="kv"><div class="k">待履约约定</div><div class="v">${pending.length} 条</div></div>
+          </div>
+          <div class="row">
+            <button class="btn primary sm" data-act="dry-run" data-scope="${esc(sc)}" type="button">试跑预览（不真发）</button>
+            <button class="btn ok sm" data-act="real-send" data-scope="${esc(sc)}" type="button">立即测试发送</button>
+            <button class="btn sm" data-act="edit-override" data-scope="${esc(sc)}" type="button">单独覆写设置</button>
+          </div>
+          ${previewHtml}
+          <div class="sub-list">
+            <div class="muted" style="font-weight:700;">待履约约定队列</div>
+            ${pendingHtml}
+          </div>
+        </div>`;
+    }).join('');
+
+    el.innerHTML = `<div class="grid">${cardsHtml}</div>`;
+    el.querySelectorAll('[data-act]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const act = btn.getAttribute('data-act');
+        const sc = btn.getAttribute('data-scope');
+        if (act === 'edit-override') {
+          activeRuleScope = sc;
+          switchTab('rules');
+          return;
+        }
+        if (act === 'toggle-bypass') {
+          const cid = Number(btn.getAttribute('data-id'));
+          try {
+            await apiPost('commitments/manage', { scope: sc, action: 'toggle_bypass', id: cid });
+            showToast('已更新免打扰穿透设置');
+            await loadRadar();
+          } catch (e) { showToast('操作失败：' + e.message); }
+          return;
+        }
+        if (act === 'dry-run' || act === 'real-send') {
+          if (act === 'real-send' && !window.confirm(`确认向 ${sc} 真实发送一条主动消息吗？`)) return;
+          btn.disabled = true;
+          try {
+            const res = await apiPost('proactive/trigger', { scope: sc, dry_run: act === 'dry-run' });
+            if (act === 'dry-run') {
+              previewMap[sc] = res;
+              renderRadar();
+            } else {
+              showToast('已触发发送');
+              await loadRadar();
+            }
+          } catch (e) {
+            showToast('触发失败：' + e.message, 4500);
+          } finally {
+            btn.disabled = false;
+          }
+        }
+      });
+    });
+  }
+
+  function renderCommitments() {
+    const el = document.getElementById('panel-commitments');
+    const allow = Array.isArray(config.private_allowlist) ? config.private_allowlist : [];
+    if (!activeCmtScope && allow.length) activeCmtScope = allow[0];
+    const scopeOptions = allow.map((s) => `<option value="${esc(s)}" ${s === activeCmtScope ? 'selected' : ''}>${esc(s)}</option>`).join('');
+    const list = commitmentsData.commitments || [];
+    const pendingList = list.filter((x) => x.status === 'pending');
+    const closedList = list.filter((x) => x.status !== 'pending');
+    const cursor = commitmentsData.cursor;
+
+    const renderListItems = (items) => {
+      if (!items.length) return '<div class="muted">暂无记录</div>';
+      return items.map((c) => `
+        <div class="cmt-item">
+          <div class="row" style="justify-content:space-between;">
+            <div class="row">
+              <span class="badge ${c.status === 'pending' ? 'primary' : (c.status === 'fulfilled' ? 'ok' : '')}">${esc(c.status)}</span>
+              <strong>#${c.id} [${esc(c.due_str)}] ${esc(c.summary)}</strong>
+            </div>
+            ${c.status === 'pending' ? `
+              <button class="moon-toggle ${c.bypass_quiet_hours ? 'on' : ''}" data-cmt-act="toggle_bypass" data-id="${c.id}" type="button">
+                ${c.bypass_quiet_hours ? '🌙 免打扰时段仍会提醒' : '普通时段提醒（点击切穿透）'}
+              </button>` : (c.bypass_quiet_hours ? '<span class="badge moon">🌙 曾启用免打扰提醒</span>' : '')}
+          </div>
+          <div class="muted">
+            类型：${esc(c.kind)} · 时间精度：${c.time_precision === 'exact' ? '精确钟点' : '模糊估算'}
+            · 推迟 ${c.defer_count}/3 · 宽限至 ${esc(c.grace_str)}
+            ${c.is_deferred ? ' · 下次检查 ' + esc(c.next_check_str) : ''}
+            ${c.context ? ' · 备注：' + esc(c.context) : ''}
+            ${c.last_reason ? ' · 状态说明：' + esc(c.last_reason) : ''}
+          </div>
+          ${c.status === 'pending' ? `
+            <div class="row">
+              <button class="btn sm" data-cmt-act="preview" data-id="${c.id}" type="button">试跑预览</button>
+              <button class="btn sm" data-cmt-act="postpone" data-id="${c.id}" type="button">顺延 30 分钟</button>
+              <button class="btn sm ok" data-cmt-act="complete" data-id="${c.id}" type="button">标记完成</button>
+              <button class="btn sm danger" data-cmt-act="cancel" data-id="${c.id}" type="button">取消</button>
+            </div>` : ''}
+        </div>`).join('');
+    };
+
+    const showPending = cmtFilter === 'all' || cmtFilter === 'pending';
+    const showClosed = cmtFilter === 'all' || cmtFilter === 'closed';
+
+    el.innerHTML = `
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <div class="row" style="flex:1; min-width:260px;">
+            <label style="font-weight:700; white-space:nowrap;">当前会话：</label>
+            <select id="cmt-scope-select" style="max-width:360px;">${scopeOptions || '<option value="">请先添加白名单会话</option>'}</select>
+            <select id="cmt-filter-select" style="max-width:140px;">
+              <option value="all" ${cmtFilter === 'all' ? 'selected' : ''}>全部状态</option>
+              <option value="pending" ${cmtFilter === 'pending' ? 'selected' : ''}>仅待履约</option>
+              <option value="closed" ${cmtFilter === 'closed' ? 'selected' : ''}>仅已结案</option>
+            </select>
+          </div>
+          <button class="btn primary" id="btn-cmt-sync" type="button" ${!activeCmtScope ? 'disabled' : ''}>立即扫描对话约定</button>
+        </div>
+        ${cursor ? `<div class="muted" style="margin-top:8px;">最近扫描游标：消息 #${cursor.last_msg_id || 0} · 状态 ${esc(cursor.last_status || '未运行')} · ${esc(cursor.last_summary || '')}</div>` : ''}
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 10px;">手动新增一条约定</h3>
+        <div class="field-grid">
+          <div class="field"><div class="field-label">约定内容</div><input type="text" id="add-cmt-summary" placeholder="例如：明早 7 点叫我起床" /></div>
+          <div class="field"><div class="field-label">指定本地时间（YYYY-MM-DD HH:MM 或 HH:MM）</div><input type="text" id="add-cmt-due" placeholder="留空则按右侧分钟数计算" /></div>
+          <div class="field"><div class="field-label">或多少分钟后触发</div><input type="number" id="add-cmt-mins" min="1" placeholder="例如 30" /></div>
+          <div class="field"><div class="field-label">备注上下文（可选）</div><input type="text" id="add-cmt-ctx" placeholder="例如：要赶早班车" /></div>
+        </div>
+        <div class="row" style="margin-top:10px; justify-content:space-between;">
+          <label class="row" style="cursor:pointer;">
+            <input type="checkbox" id="add-cmt-bypass" />
+            <span>🌙 免打扰时段仍会提醒（闹钟/重要约定建议勾选）</span>
+          </label>
+          <button class="btn primary" id="btn-add-cmt" type="button" ${!activeCmtScope ? 'disabled' : ''}>添加约定</button>
+        </div>
+      </div>
+
+      ${showPending ? `<div class="card"><h3 style="margin:0 0 10px;">待履约约定队列（${pendingList.length}）</h3><div style="display:flex;flex-direction:column;gap:8px;">${renderListItems(pendingList)}</div></div>` : ''}
+      ${showClosed ? `<div class="card"><h3 style="margin:0 0 10px;">历史记录（${closedList.length}）</h3><div style="display:flex;flex-direction:column;gap:8px;">${renderListItems(closedList)}</div></div>` : ''}
+    `;
+
+    const selScope = document.getElementById('cmt-scope-select');
+    if (selScope) selScope.onchange = async () => { activeCmtScope = selScope.value; await loadCommitments(); };
+    const selFilter = document.getElementById('cmt-filter-select');
+    if (selFilter) selFilter.onchange = () => { cmtFilter = selFilter.value; renderCommitments(); };
+    const btnSync = document.getElementById('btn-cmt-sync');
+    if (btnSync) btnSync.onclick = async () => {
+      btnSync.disabled = true;
+      try {
+        const res = await apiPost('commitments/sync', { scope: activeCmtScope });
+        showToast(res.summary || '扫描完成');
+        await loadCommitments();
+      } catch (e) { showToast('扫描失败：' + e.message); }
+      finally { btnSync.disabled = false; }
+    };
+    const btnAdd = document.getElementById('btn-add-cmt');
+    if (btnAdd) btnAdd.onclick = async () => {
+      const summary = document.getElementById('add-cmt-summary').value.trim();
+      const due_iso = document.getElementById('add-cmt-due').value.trim();
+      const minsVal = document.getElementById('add-cmt-mins').value.trim();
+      const context = document.getElementById('add-cmt-ctx').value.trim();
+      const bypass_quiet_hours = document.getElementById('add-cmt-bypass').checked;
+      try {
+        await apiPost('commitments/manage', {
+          scope: activeCmtScope, action: 'add', summary, due_iso,
+          due_minutes: minsVal ? Number(minsVal) : null, context, bypass_quiet_hours
+        });
+        showToast('已添加约定');
+        await loadCommitments();
+      } catch (e) { showToast('添加失败：' + e.message); }
+    };
+    el.querySelectorAll('[data-cmt-act]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const act = btn.getAttribute('data-cmt-act');
+        const cid = Number(btn.getAttribute('data-id'));
+        if (act === 'preview') {
+          try {
+            const res = await apiPost('proactive/trigger', { scope: activeCmtScope, dry_run: true, commitment_id: cid });
+            previewMap[activeCmtScope] = res;
+            showToast(`试跑：${res.should_send ? (res.messages || []).join(' / ') : '模型判定暂不发（' + res.reason + '）'}`, 5000);
+          } catch (e) { showToast('试跑失败：' + e.message); }
+          return;
+        }
+        try {
+          await apiPost('commitments/manage', { scope: activeCmtScope, action: act, id: cid });
+          showToast('约定已更新');
+          await loadCommitments();
+        } catch (e) { showToast('更新失败：' + e.message); }
+      });
+    });
+  }
+
+  function renderFieldInput(key, scope) {
+    const spec = schema[key] || {};
+    const info = getEffectiveValue(key, scope);
+    const val = info.value;
+    const isScope = Boolean(scope);
+    const disabledInScope = isScope && !OVERRIDABLE_KEYS.has(key);
+    const desc = spec.description || key;
+    const hint = spec.hint || '';
+    const kind = spec.type || 'string';
+
+    let ctrlHtml = '';
+    if (kind === 'bool') {
+      ctrlHtml = `<label class="row" style="cursor:pointer;"><input type="checkbox" data-cfg-key="${esc(key)}" ${val ? 'checked' : ''} ${disabledInScope ? 'disabled' : ''} /><span>${val ? '已开启' : '已关闭'}</span></label>`;
+    } else if (Array.isArray(spec.options)) {
+      const opts = spec.options.map((op) => `<option value="${esc(op)}" ${String(val) === String(op) ? 'selected' : ''}>${esc(op)}</option>`).join('');
+      ctrlHtml = `<select data-cfg-key="${esc(key)}" ${disabledInScope ? 'disabled' : ''}>${opts}</select>`;
+    } else if (spec._special === 'select_provider') {
+      const listId = `dl-${key}`;
+      const dlOpts = providers.map((p) => `<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('');
+      ctrlHtml = `<input type="text" list="${listId}" data-cfg-key="${esc(key)}" value="${esc(val == null ? '' : val)}" placeholder="留空自动跟随会话模型" ${disabledInScope ? 'disabled' : ''} /><datalist id="${listId}">${dlOpts}</datalist>`;
+    } else if (kind === 'text') {
+      ctrlHtml = `<textarea data-cfg-key="${esc(key)}" ${disabledInScope ? 'disabled' : ''}>${esc(val == null ? '' : val)}</textarea>`;
+    } else if (kind === 'int' || kind === 'float') {
+      const step = kind === 'float' ? '0.1' : '1';
+      ctrlHtml = `<input type="number" step="${step}" min="${spec.min ?? ''}" max="${spec.max ?? ''}" data-cfg-key="${esc(key)}" value="${esc(val == null ? '' : val)}" ${disabledInScope ? 'disabled' : ''} />`;
+    } else {
+      ctrlHtml = `<input type="text" data-cfg-key="${esc(key)}" value="${esc(val == null ? '' : val)}" ${disabledInScope ? 'disabled' : ''} />`;
+    }
+
+    const badge = isScope
+      ? (disabledInScope
+          ? '<span class="badge">仅全局</span>'
+          : (info.overridden
+              ? `<span class="badge primary">已单独覆写</span> <button class="btn sm" data-reset-key="${esc(key)}" type="button">恢复继承</button>`
+              : '<span class="badge">继承全局</span>'))
+      : '';
+
+    return `
+      <div class="field ${info.overridden ? 'overridden' : ''}">
+        <div class="field-label"><span>${esc(desc)}</span><span class="row">${badge}</span></div>
+        ${ctrlHtml}
+        ${hint ? `<div class="muted">${esc(hint)}</div>` : ''}
+      </div>`;
+  }
+
+  function renderRules() {
+    const el = document.getElementById('panel-rules');
+    const allow = Array.isArray(config.private_allowlist) ? config.private_allowlist : [];
+    const allowSet = new Set(allow);
+    const ovMap = parseOverrides();
+    if (activeRuleScope && !allowSet.has(activeRuleScope)) activeRuleScope = '';
+
+    const sessCheckHtml = knownSessions.length
+      ? knownSessions.map((s) => `
+          <div class="sess-check">
+            <label>
+              <input type="checkbox" data-allow-toggle="${esc(s.scope)}" ${allowSet.has(s.scope) ? 'checked' : ''} />
+              <span class="name">${esc(s.scope)}${s.title ? '（' + esc(s.title) + '）' : ''}</span>
+            </label>
+            <span class="badge">${esc(s.source)}</span>
+          </div>`).join('')
+      : '<div class="muted">暂无自动发现的历史私聊会话，可在右侧手动填入会话 UMO。</div>';
+
+    const allowChips = allow.map((sc) => `
+      <span class="stat-chip">
+        <span class="chip-name">${esc(sc)}</span>
+        <button class="btn sm" data-remove-allow="${esc(sc)}" type="button" style="padding:1px 6px;">×</button>
+      </span>`).join('');
+
+    const navItems = [
+      `<button class="scope-item ${activeRuleScope === '' ? 'active' : ''}" data-pick-scope="" type="button">🌐 全局默认配置</button>`,
+      ...allow.map((sc) => {
+        const cnt = ovMap[sc] ? Object.keys(ovMap[sc]).length : 0;
+        return `<button class="scope-item ${activeRuleScope === sc ? 'active' : ''}" data-pick-scope="${esc(sc)}" type="button">${esc(sc)}${cnt ? ` <span class="badge primary">覆写 ${cnt}</span>` : ''}</button>`;
+      })
+    ].join('');
+
+    const personaOpts = (personaData.personas || []).map((p) => `<option value="${esc(p.id)}">${esc(p.name)}（${p.chars} 字）</option>`).join('');
+    const curPersona = personaData.current;
+    const roleProfileVal = String(getEffectiveValue('role_profile', activeRuleScope).value || '').trim();
+
+    const groupsHtml = RULE_GROUPS.map((g) => {
+      const visibleKeys = activeRuleScope ? g.keys.filter((k) => OVERRIDABLE_KEYS.has(k)) : g.keys;
+      if (!visibleKeys.length && !g.isPersonaWorkbench) return '';
+      let workbench = '';
+      if (g.isPersonaWorkbench) {
+        const coldNotice = !roleProfileVal
+          ? (curPersona
+              ? `<div class="notice ok">当前未保存精炼档案：冷启动时将自动透传本会话 AstrBot 原人格「${esc(curPersona.name)}」（共 ${curPersona.chars} 字）。点下方「一键 AI 精炼」可大幅省 Token 并去除工具指令噪音。</div>`
+              : `<div class="notice warn">未填后台角色档案，且未检测到该会话已绑定 AstrBot 人格，主动消息将暂用中性自然口吻。</div>`)
+          : '';
+        const changedNotice = personaData.persona_changed
+          ? `<div class="notice warn">检测到 AstrBot 主聊原人格已更新（和上次导入/提炼时不同），如需同步请点下方「一键 AI 精炼」或「直接导入原人格」（不会自动覆盖你手改的档案）。</div>`
+          : '';
+        const warnsHtml = (personaData.warnings || []).length
+          ? `<div class="notice warn">${personaData.warnings.map((w) => `<div>• ${esc(w)}</div>`).join('')}</div>`
+          : '';
+
+        workbench = `
+          ${coldNotice}${changedNotice}${warnsHtml}
+          <div class="row" style="margin-bottom:10px; background:#f8fafc; padding:10px; border-radius:10px; border:1px solid var(--border);">
+            <select id="persona-pick" style="max-width:260px;">
+              <option value="">（自动跟随当前会话在 AstrBot 的绑定人格）</option>
+              ${personaOpts}
+            </select>
+            <button class="btn primary sm" id="btn-persona-extract" type="button">一键 AI 精炼</button>
+            <button class="btn sm" id="btn-persona-raw" type="button">直接导入原人格（不提炼）</button>
+          </div>`;
+      }
+      return `
+        <div class="card">
+          <h3 style="margin:0 0 10px;">${esc(g.title)}</h3>
+          ${workbench}
+          <div class="field-grid">${visibleKeys.map((k) => renderFieldInput(k, activeRuleScope)).join('')}</div>
+        </div>`;
+    }).join('');
+
+    const rawOverridesCard = activeRuleScope === '' ? `
+      <div class="card">
+        <h3 style="margin:0 0 8px;">高级：会话覆写原始 JSON（与左侧单会话编辑器同步）</h3>
+        ${renderFieldInput('session_overrides', '')}
+      </div>` : '';
+
+    el.innerHTML = `
+      <div class="card">
+        <div class="card-hd">
+          <div>
+            <h3 style="margin:0;">私聊白名单（双路配置：一键勾选 + 手动填写）</h3>
+            <div class="muted">仅白名单内的私聊会话会开启主动消息与约定扫描；新加的空白会话会等第一条真实聊天后再开始计时。</div>
+          </div>
+          <button class="btn sm" id="btn-refresh-sessions" type="button">刷新已有会话</button>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:12px;">
+          <div style="display:flex; flex-direction:column; gap:6px; max-height:220px; overflow:auto;">${sessCheckHtml}</div>
+          <div>
+            <div class="row">
+              <input type="text" id="manual-umo-input" placeholder="手动填入完整 UMO，如 aiocqhttp:FriendMessage:123456" style="flex:1;" />
+              <button class="btn primary sm" id="btn-add-umo" type="button">手动添加</button>
+            </div>
+            <div class="chip-wrap">${allowChips || '<span class="muted">白名单为空</span>'}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="split-layout">
+        <aside class="card" style="align-self:start;">
+          <h3 style="margin:0 0 10px;">配置作用域</h3>
+          <div class="scope-nav">${navItems}</div>
+          ${activeRuleScope ? `<button class="btn danger sm" id="btn-clear-scope-ov" style="margin-top:12px; width:100%;" type="button">清除此会话全部覆写</button>` : ''}
+        </aside>
+        <div>
+          <div class="notice ${activeRuleScope ? 'ok' : ''}">
+            ${activeRuleScope ? `正在编辑单会话覆写：<strong>${esc(activeRuleScope)}</strong>（修改后请点右上角「保存全部配置」）` : '正在编辑：<strong>全局默认配置</strong>'}
+          </div>
+          ${groupsHtml}
+          ${rawOverridesCard}
+        </div>
+      </div>`;
+
+    document.getElementById('btn-refresh-sessions').onclick = async () => { await loadSessions(); renderRules(); };
+    document.getElementById('btn-add-umo').onclick = () => {
+      const val = document.getElementById('manual-umo-input').value.trim();
+      if (!/^[^:\s\0]+:FriendMessage:[^:\s\0]+$/.test(val)) {
+        showToast('UMO 格式应为 实例ID:FriendMessage:会话ID', 4000);
+        return;
+      }
+      const next = Array.from(new Set([...(config.private_allowlist || []), val]));
+      config.private_allowlist = next;
+      setDirty(true);
+      renderRules();
+    };
+    el.querySelectorAll('[data-allow-toggle]').forEach((cb) => {
+      cb.onchange = () => {
+        const sc = cb.getAttribute('data-allow-toggle');
+        const cur = new Set(config.private_allowlist || []);
+        if (cb.checked) cur.add(sc); else cur.delete(sc);
+        config.private_allowlist = Array.from(cur);
+        setDirty(true);
+        renderRules();
+      };
+    });
+    el.querySelectorAll('[data-remove-allow]').forEach((btn) => {
+      btn.onclick = () => {
+        const sc = btn.getAttribute('data-remove-allow');
+        config.private_allowlist = (config.private_allowlist || []).filter((x) => x !== sc);
+        if (activeRuleScope === sc) activeRuleScope = '';
+        setDirty(true);
+        renderRules();
+      };
+    });
+    el.querySelectorAll('[data-pick-scope]').forEach((btn) => {
+      btn.onclick = async () => {
+        activeRuleScope = btn.getAttribute('data-pick-scope') || '';
+        personaData.warnings = [];
+        await loadPersonas(activeRuleScope);
+        renderRules();
+      };
+    });
+    const clearAllBtn = document.getElementById('btn-clear-scope-ov');
+    if (clearAllBtn) clearAllBtn.onclick = () => {
+      const ov = parseOverrides();
+      delete ov[activeRuleScope];
+      writeOverrides(ov);
+      setDirty(true);
+      renderRules();
+    };
+    el.querySelectorAll('[data-reset-key]').forEach((btn) => {
+      btn.onclick = () => clearScopedKey(btn.getAttribute('data-reset-key'), activeRuleScope);
+    });
+    el.querySelectorAll('[data-cfg-key]').forEach((input) => {
+      input.onchange = () => {
+        const key = input.getAttribute('data-cfg-key');
+        const spec = schema[key] || {};
+        let val;
+        if (spec.type === 'bool') val = Boolean(input.checked);
+        else if (spec.type === 'int') val = parseInt(input.value || '0', 10) || 0;
+        else if (spec.type === 'float') val = parseFloat(input.value || '0') || 0;
+        else val = input.value;
+        setScopedValue(key, val, activeRuleScope);
+        if (spec.type === 'bool' && input.nextElementSibling) {
+          input.nextElementSibling.textContent = val ? '已开启' : '已关闭';
+        }
+      };
+    });
+
+    const btnExt = document.getElementById('btn-persona-extract');
+    if (btnExt) btnExt.onclick = async () => {
+      btnExt.disabled = true;
+      try {
+        const pid = document.getElementById('persona-pick').value;
+        const tChars = Number(getEffectiveValue('persona_extract_target_chars', activeRuleScope).value || 500);
+        const prov = String(getEffectiveValue('persona_extract_provider_id', activeRuleScope).value || '');
+        const res = await apiPost('persona/extract', {
+          scope: activeRuleScope || (config.private_allowlist || [])[0] || '',
+          persona_id: pid, target_chars: tChars, provider_id: prov
+        });
+        setScopedValue('role_profile', res.profile, activeRuleScope);
+        setScopedValue('role_profile_source_id', res.source_persona_id || '', activeRuleScope);
+        setScopedValue('role_profile_source_hash', res.source_hash || '', activeRuleScope);
+        personaData.persona_changed = false;
+        personaData.warnings = [];
+        showToast(`精炼完成（原 ${res.source_chars} 字 -> ${res.chars} 字，耗时 ${res.duration_ms}ms），请记得点右上角保存`);
+        renderRules();
+      } catch (e) { showToast('精炼失败：' + e.message, 4500); }
+      finally { btnExt.disabled = false; }
+    };
+
+    const btnRaw = document.getElementById('btn-persona-raw');
+    if (btnRaw) btnRaw.onclick = async () => {
+      btnRaw.disabled = true;
+      try {
+        const pid = document.getElementById('persona-pick').value;
+        const res = await apiPost('persona/raw', {
+          scope: activeRuleScope || (config.private_allowlist || [])[0] || '',
+          persona_id: pid
+        });
+        setScopedValue('role_profile', res.profile, activeRuleScope);
+        setScopedValue('role_profile_source_id', res.source_persona_id || '', activeRuleScope);
+        setScopedValue('role_profile_source_hash', res.source_hash || '', activeRuleScope);
+        personaData.persona_changed = false;
+        personaData.warnings = res.warnings || [];
+        showToast(`已导入原人格（${res.chars} 字），请记得点右上角保存`);
+        renderRules();
+      } catch (e) { showToast('导入失败：' + e.message, 4500); }
+      finally { btnRaw.disabled = false; }
+    };
+  }
+
+  function renderLogs() {
+    const el = document.getElementById('panel-logs');
+    const allow = Array.isArray(config.private_allowlist) ? config.private_allowlist : [];
+    if (!activeLogScope && allow.length) activeLogScope = allow[0];
+    const scopeOpts = allow.map((s) => `<option value="${esc(s)}" ${s === activeLogScope ? 'selected' : ''}>${esc(s)}</option>`).join('');
+    const ov = logsData.overview;
+    const runs = (ov && Array.isArray(ov.runs)) ? ov.runs : [];
+    const totalRuns = (ov && ov.total_runs) || 0;
+    const totalPages = Math.max(1, Math.ceil(totalRuns / 10));
+
+    const runsRows = runs.length
+      ? runs.map((r) => `
+        <tr>
+          <td style="white-space:nowrap;">${esc(r.time_str)}</td>
+          <td>${esc(r.track === 'commitment' ? '约定回拨' : '日常主动')}</td>
+          <td><span class="badge ${r.state === 'sent' ? 'ok' : (r.state === 'skipped' ? 'warn' : 'err')}">${esc(r.state)}</span></td>
+          <td>${esc(r.reason)}</td>
+          <td>${esc(r.message)}</td>
+        </tr>`).join('')
+      : '<tr><td colspan="5" class="muted">暂无主动尝试记录</td></tr>';
+
+    const u = usageData || { calls: 0, ok_calls: 0, input_total: 0, input_cached: 0, output_tokens: 0, cache_hit_rate: 0, avg_latency_ms: 0, by_purpose: [], by_model: [] };
+    const hitPct = (Number(u.cache_hit_rate || 0) * 100).toFixed(1) + '%';
+
+    const purposeChips = (u.by_purpose || []).map((p) => `
+      <span class="stat-chip"><span class="chip-name">${esc(p.purpose)}</span><span class="chip-cnt">×${p.calls}</span></span>`).join('');
+    const modelChips = (u.by_model || []).map((m) => `
+      <span class="stat-chip"><span class="chip-name" title="${esc(m.model)}">${esc(m.model)}</span><span class="chip-cnt">×${m.calls}</span></span>`).join('');
+
+    el.innerHTML = `
+      <div class="card">
+        <div class="card-hd">
+          <h3 style="margin:0;">Token 与提示词缓存统计</h3>
+          <div class="row">
+            <select id="usage-days-select" style="width:auto;">
+              <option value="1" ${usageDays === 1 ? 'selected' : ''}>近 1 天</option>
+              <option value="7" ${usageDays === 7 ? 'selected' : ''}>近 7 天</option>
+              <option value="30" ${usageDays === 30 ? 'selected' : ''}>近 30 天</option>
+              <option value="0" ${usageDays === 0 ? 'selected' : ''}>全部</option>
+            </select>
+            <button class="btn danger sm" id="btn-usage-clear" type="button">清空统计</button>
+          </div>
+        </div>
+        <div class="kv-list" style="grid-template-columns:repeat(auto-fit, minmax(150px, 1fr));">
+          <div class="kv"><div class="k">总调用 / 成功</div><div class="v">${u.calls} / ${u.ok_calls}</div></div>
+          <div class="kv"><div class="k">输入 Token（含缓存）</div><div class="v">${u.input_total}</div></div>
+          <div class="kv"><div class="k">命中缓存（占比）</div><div class="v">${u.input_cached}（${hitPct}）</div></div>
+          <div class="kv"><div class="k">输出 Token / 均耗时</div><div class="v">${u.output_tokens} / ${u.avg_latency_ms}ms</div></div>
+        </div>
+        <div class="muted" style="margin-top:8px;">按用途分布：</div>
+        <div class="chip-wrap">${purposeChips || '<span class="muted">暂无</span>'}</div>
+        <div class="muted" style="margin-top:8px;">按模型分布：</div>
+        <div class="chip-wrap">${modelChips || '<span class="muted">暂无</span>'}</div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <h3 style="margin:0;">主动发送与闭嘴跳过历史</h3>
+          <select id="log-scope-select" style="max-width:320px;">${scopeOpts || '<option value="">无白名单会话</option>'}</select>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead><tr><th>时间</th><th>轨道</th><th>状态</th><th>触发/跳过/推迟原因</th><th>发送内容</th></tr></thead>
+            <tbody>${runsRows}</tbody>
+          </table>
+        </div>
+        <div class="row" style="justify-content:flex-end; margin-top:10px;">
+          <button class="btn sm" id="btn-log-prev" type="button" ${logPage <= 1 ? 'disabled' : ''}>上一页</button>
+          <span class="muted">第 ${logPage} / ${totalPages} 页</span>
+          <button class="btn sm" id="btn-log-next" type="button" ${logPage >= totalPages ? 'disabled' : ''}>下一页</button>
+        </div>
+      </div>`;
+
+    document.getElementById('usage-days-select').onchange = async (e) => { usageDays = Number(e.target.value); await loadLogsAndUsage(); };
+    document.getElementById('btn-usage-clear').onclick = async () => {
+      if (!window.confirm('确认清空全部 Token 统计日志？')) return;
+      await apiPost('usage/clear', { days_older_than: 0 });
+      showToast('已清空统计');
+      await loadLogsAndUsage();
+    };
+    const lSel = document.getElementById('log-scope-select');
+    if (lSel) lSel.onchange = async () => { activeLogScope = lSel.value; logPage = 1; await loadLogsAndUsage(); };
+    document.getElementById('btn-log-prev').onclick = async () => { if (logPage > 1) { logPage -= 1; await loadLogsAndUsage(); } };
+    document.getElementById('btn-log-next').onclick = async () => { if (logPage < totalPages) { logPage += 1; await loadLogsAndUsage(); } };
+  }
+
+  async function loadRadar() {
+    const data = await apiGet('radar', {});
+    radarCards = Array.isArray(data.cards) ? data.cards : [];
+    renderRadar();
+  }
+
+  async function loadCommitments() {
+    const allow = Array.isArray(config.private_allowlist) ? config.private_allowlist : [];
+    if (!activeCmtScope && allow.length) activeCmtScope = allow[0];
+    commitmentsData = await apiGet('commitments', { scope: activeCmtScope });
+    renderCommitments();
+  }
+
+  async function loadSessions() {
+    const data = await apiGet('sessions', {});
+    knownSessions = Array.isArray(data.sessions) ? data.sessions : [];
+  }
+
+  async function loadPersonas(sc) {
+    const data = await apiGet('personas', { scope: sc || '' });
+    personaData = {
+      current: data.current || null,
+      personas: Array.isArray(data.personas) ? data.personas : [],
+      persona_changed: Boolean(data.persona_changed),
+      warnings: personaData.warnings || []
+    };
+  }
+
+  async function loadLogsAndUsage() {
+    const allow = Array.isArray(config.private_allowlist) ? config.private_allowlist : [];
+    if (!activeLogScope && allow.length) activeLogScope = allow[0];
+    const [rad, usg] = await Promise.all([
+      activeLogScope ? apiGet('radar', { scope: activeLogScope, page: logPage, page_size: 10 }) : Promise.resolve({ overview: null }),
+      apiGet('usage/summary', { days: usageDays })
+    ]);
+    logsData = { overview: rad.overview || null };
+    usageData = usg;
+    renderLogs();
+  }
+
+  async function refreshActiveTab() {
+    if (activeTab === 'radar') await loadRadar();
+    else if (activeTab === 'commitments') await loadCommitments();
+    else if (activeTab === 'rules') {
+      await Promise.all([loadSessions(), loadPersonas(activeRuleScope)]);
+      renderRules();
+    } else if (activeTab === 'logs') await loadLogsAndUsage();
+  }
+
+  function switchTab(name) {
+    activeTab = name;
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.getAttribute('data-tab') === name));
+    document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'panel-' + name));
+    refreshActiveTab().catch((e) => showToast('加载失败：' + e.message));
+  }
+
+  window.addEventListener('beforeunload', (e) => {
+    if (dirty) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  async function init() {
+    try {
+      api = getBridge();
+      if (!api) throw new Error('未检测到 AstrBot 扩展页桥接脚本 (bridge-sdk.js)');
+      if (api.ready) await api.ready();
+      const data = await apiGet('settings', {});
+      schema = data.schema || {};
+      defaults = data.defaults || {};
+      config = data.config || {};
+      providers = Array.isArray(data.providers) ? data.providers : [];
+      if (data.plugin && data.plugin.version) {
+        document.getElementById('version-badge').textContent = data.plugin.version;
+      }
+      updateHeaderBadges();
+      document.querySelectorAll('.tab-btn').forEach((b) => {
+        b.onclick = () => switchTab(b.getAttribute('data-tab'));
+      });
+      document.getElementById('btn-save-all').onclick = saveAllConfig;
+      document.getElementById('btn-refresh-all').onclick = () => refreshActiveTab().catch((e) => showToast('刷新失败：' + e.message));
+      await refreshActiveTab();
+    } catch (err) {
+      document.getElementById('app').innerHTML = `<div class="notice err">无法加载控制台：${esc(err && err.message ? err.message : String(err))}</div>`;
+    }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+</body>
+</html>

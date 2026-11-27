@@ -32,6 +32,7 @@ async def smoke(root: Path, source: Path) -> None:
     from astrbot.core.star.star import star_map
     from astrbot.core.star.star_manager import PluginManager
     from astrbot.dashboard.api.plugins import _match_registered_web_api
+    from astrbot.dashboard.services.plugin_page_service import PluginPageService
 
     name = "astrbot_plugin_smart_proactive"
     module = f"data.plugins.{name}.main"
@@ -88,6 +89,14 @@ async def smoke(root: Path, source: Path) -> None:
         assert app is not None
 
         try:
+            # 0. Verify AstrBot PluginPageService discovers the zero-port page
+            page_service = PluginPageService.__new__(PluginPageService)
+            page_service.plugin_manager = manager
+            pages = await page_service.discover_plugin_pages(metadata)
+            assert [p.name for p in pages] == ["主动消息"], f"Unexpected pages: {pages}"
+            page_html = (dest / "pages" / "主动消息" / "index.html").read_text(encoding="utf-8")
+            assert "/api/plugin/page/bridge-sdk.js" in page_html
+
             # 1. Verify all 13 routes registered
             expected_routes = [
                 (f"{name}/settings", "GET"),
