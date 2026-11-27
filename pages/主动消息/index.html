@@ -237,6 +237,20 @@
     .toast.show { display: block; }
     .toast.ok { background: #065f46; }
     .toast.err { background: #991b1b; }
+
+    /* Save banner with smooth auto-fade */
+    .save-banner-float {
+      position: fixed; top: 68px; left: 50%; z-index: 95;
+      transform: translate(-50%, -10px);
+      padding: 10px 22px; border-radius: 999px;
+      background: #ecfdf5; border: 1px solid #6ee7b7; color: #065f46;
+      font-size: 13.5px; font-weight: 700; box-shadow: 0 8px 24px rgba(5, 150, 105, 0.16);
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.55s ease, transform 0.35s ease;
+    }
+    .save-banner-float.visible {
+      opacity: 1; transform: translate(-50%, 0);
+    }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
     th { color: var(--muted); font-weight: 600; background: #f8fafc; }
@@ -267,7 +281,7 @@
   </nav>
 
   <main class="container" id="app">
-    <div id="save-banner" class="notice ok" style="display:none;"></div>
+    <div id="save-banner" class="save-banner-float" role="status" aria-live="polite" style="display:none;"></div>
     <section id="panel-radar" class="panel active"></section>
     <section id="panel-commitments" class="panel"></section>
     <section id="panel-rules" class="panel"></section>
@@ -349,6 +363,58 @@
     }
   };
 
+  const PLAIN_NOTES = {
+    enabled: '全局总闸（顶部滑动开关也是它）。关闭时，后台完全不会扫描对话或自动发消息，但你仍然可以点「试跑预览」看模型效果；新手建议先勾好白名单、调好人设再打开。',
+    timezone: '决定插件按哪个地区的时间看“现在几点、今天跨天没有、免打扰开始了没”。国内用户保持默认 Asia/Shanghai 即可。',
+    private_allowlist: '白名单开关名单：只有选进这里的好友私聊才会启用约定识别和主动发消息，名单外的陌生人和群聊完全不受影响。',
+    session_overrides: '高级 JSON 视图，记录你针对单个好友改过的个性化参数。平时直接在上方「当前配置作用域」切换好友可视化修改就行，不必手改这段文本。',
+    idle_minutes: '双方聊完至少安静多久，才算“闲下来了”。默认 45 分钟——调太小（如 5 分钟）容易刚聊完又去搭话显得黏人；调大则更克制。',
+    cooldown_min_minutes: '两次普通日常主动之间的最短间隔（分钟）。比如设 180 分钟，哪怕对方马上回你了，3 小时内也不会再次触发日常主动（但约定回拨不受此限制）。',
+    cooldown_max_minutes: '日常主动的最长随机间隔（分钟）。程序会在最短和最长之间随机抽一个时间点，让主动找你看起来像真人突发奇想而不是整点闹钟；填 0 表示固定按最短间隔触发。',
+    daily_max: '每天最多主动闲聊几次（只算日常闲聊，不算约好的回拨提醒）。默认每天最多 4 次，既保持存在感又不会刷屏惹人烦。',
+    max_unanswered: '连发几次主动消息对方都没理你后，就彻底歇着不发日常主动了（包含约定和日常都会累加次数）。只要对方回了一句话、哪怕只甩个表情包，计数立刻清零！',
+    quiet_hours: '睡觉或不想被打扰的时段，格式 23:30-07:30（支持跨半夜，留空不限制）。期间「日常闲聊」直接静音零耗费；「约定回拨」默认按三层规则处理（明早 7 点闹钟仍可响，模糊约会推迟到天亮）。',
+    dedup_days: '记忆防复读天数：最近 N 天内对同一个好友发过一模一样的话，后台直接拦下不让发。默认 30 天，填 0 关闭。',
+    night_sleep_mute_enabled: '防早睡误打扰开关（强烈建议开）：就算免打扰 23:30 才开始，只要晚上道过晚安，就零成本把日常闲聊提前静音到明早（绝不拦明早定好的闹钟约定）。',
+    night_sleep_start_hour: '从晚上几点开始把“睡了/晚安”当真。默认 20 点（晚上 8 点），防止大白天开玩笑说“先睡个午觉”把一整天都静音了。',
+    night_sleep_grace_minutes: '道晚安后的“收尾宽限期”（分钟）。很多人说完晚安还会互发一个晚安表情包，在这几分钟内发轻消息不会误解除静音；超过这段时间再来找你才说明睡不着要接着聊。',
+    night_sleep_grace_max_msgs: '宽限期内最多容忍几条轻收尾/表情包。超过这个条数（比如连发 4 句），说明压根没睡，立刻解除晚安静默恢复正常。',
+    commitment_enabled: '核心功能开关：打开后，聊天停顿一会儿就会悄悄扫一眼新增对话，听懂“过 5 分钟喊我”“吃完饭找你”“明早 7 点叫我”并记进待履约队列，到点自然回拨。',
+    commitment_sync_debounce_seconds: '防抖等待（秒）：对方发完消息停顿多少秒不说了，才开始扫对话抓约定。默认 90 秒，避免人一句话拆五条发的时候频繁扫描浪费模型费用。',
+    commitment_sync_max_wait_seconds: '最长兜底等待（秒）：如果你们一直在连续不断地狂聊，最多隔这么久强制扫一次新增对话，防止一直等不到停顿而漏记刚约好的事。',
+    commitment_hold_hours: '短程约定礼让窗（小时）：比如 20:30 约好“2 小时后下播聊”，距约定只剩不到 3 小时时，日常闲聊自动闭嘴礼让不抢戏；如果约的是明天下午（超过 3 小时），日常照常聊但会提醒模型别说穿帮话。',
+    commitment_max_horizon_hours: '自动抓取约定的最远时间跨度（小时）。默认 48 小时（两天内），防止把“下个月一起去旅游”这种遥远口头计划误记成待履约闹钟。',
+    commitment_forbid_quiet_hours: '绝对睡眠保护开关：关闭时（推荐），明早 7 点叫起床这种明确闹钟可以穿透免打扰准时响；如果你希望半夜到早起之间哪怕定过闹钟也绝对不能响，就打开它。',
+    suppress_future_task: '防撞车必开：在已开启约定的私聊里，临时替这次请求隐藏 AstrBot 自带的 future_task（内置定时工具），避免“5 分钟后喊我”两边各提醒一次发两遍，且完全不影响群聊和其他人。',
+    role_profile_enabled: '是否让主动消息带入角色性格。开启后，优先用下面框里的后台角色档案；如果下面还是空的，冷启动自动临时透传该好友当前在 AstrBot 启用的人格，保证一开口就是“那个人”。',
+    persona_extract_target_chars: '点「一键 AI 精炼」时让模型提炼成大概多少字。字数越少每次主动开口越省钱；想保留更多口癖和生活小细节可以拉到 800~1500 字。',
+    persona_extract_provider_id: '专门用来执行「一键 AI 精炼」的模型。留空会自动跟着主动主模型或会话主聊模型；精炼是一次性的，用好一点的模型效果最稳。',
+    role_profile: '真正塞进主动消息后台模型里的核心角色设定。推荐用上面的「一键 AI 精炼」去掉工具调用/防越狱等废话噪音后存在这里，也可以手动增删改口癖和称呼。',
+    style_prompt: '额外说话习惯补充（可选）：不用重写整个人设，专门补充“主动找对方时怎么称呼、喜欢发哪类生活小分享、不要用太客套的书面语”等小要求。',
+    role_profile_source_id: '自动记录这份档案是从哪个 AstrBot 人格提炼/导入的，一般不用手动改。',
+    role_profile_source_hash: '自动记录原人格文本的摘要指纹。只要你在 AstrBot 主界面改了原人格，这里就能对比发现并温和提醒你“原人格有更新，要不要重新提炼”，绝不覆盖你手改的内容。',
+    delivery_mode: '三选一互斥防打架开关：① 纯文字（默认最稳）；② 交给第三方插件加工（让表情包/CloneTTS 等插件接管最后一条气泡，只触发一次不刷屏）；③ 使用 AstrBot 自带语音（内置防双语音与单独分包）。',
+    tts_always_send_text: '仅在上面选了「使用 AstrBot 自带语音」时有效：勾选后会先发语音气泡再补发文字，方便对方不方便听语音时直接看字；不勾选则只发语音。',
+    write_history: '强烈建议开启：把主动发出去的内容用极简标记 [主动发起 · 时间] + 干净正文写进主聊历史，这样对方一会儿回你“好呀”时，主聊模型才能接得上刚才自己主动说过啥。',
+    history_turns: '决定要不要主动发话时，顺手带上最近几条聊天记录给模型看。默认 16 条，太少容易忘掉刚聊的事，太多会多花一点 Token 费。',
+    segmentation_enabled: '仅作用于本插件发出的主动消息：把模型生成的 1~3 句自然拆成几条气泡分开发（完全不干涉你们平时的正常聊天）。',
+    segment_max_bubbles: '单次主动开口最多连续发几条短气泡。默认 4 条，一般 1~3 条最像真人发微信/QQ。',
+    typing_delay_mode: '多条气泡之间的间隔方式：log 按句子长短模拟打字停顿（推荐，短句快长句慢）；fixed 每次固定停；off 连着瞬发不停顿。',
+    typing_delay_min: '两条主动短句气泡之间最少停顿多少秒（默认 1.0 秒）。',
+    typing_delay_max: '两条主动短句气泡之间最多停顿多少秒（默认 2.8 秒）。',
+    interrupt_on_user_msg: '强烈建议开启：如果机器人刚发第一条气泡、正在停顿准备发第二条，对方突然回话或甩了个表情包，立刻刹车不再发后面过时的气泡！',
+    proactive_provider_id: '决定“要不要发+发什么”的主模型。留空直接跟随该好友当前使用的主聊模型；若想省钱也可以单独换性价比更高的模型。',
+    proactive_fallback_provider_id: '主模型抽风超时或限流时自动顶上的备用模型，留空则用原模型重试。',
+    extract_provider_id: '悄悄扫描新增对话、提取约定的专用模型（需要输出标准 JSON）。留空跟随后台/主聊模型，推荐用便宜响应快又遵循 JSON 格式的模型。',
+    extract_fallback_provider_id: '约定提取主模型失败时自动切换的备用模型，留空不切换。',
+    llm_timeout_seconds: '单次后台模型最多等几秒（默认 60 秒）。用慢速推理模型时可以调大到 90~120 秒防超时。',
+    auto_retries: '仅当生成文案或解析 JSON 失败时自动重试几次（默认 1 次）。一旦消息开始往外发就绝不重试，彻底杜绝发重两遍。',
+    message_retention_days: '本地用于抓取约定的轻量聊天流水最多保留几天（默认 30 天），到期自动清理省空间，绝不删 AstrBot 自己的主聊天记录。',
+    usage_retention_days: 'Token 消耗与提示词缓存命中统计日志保留几天（默认 30 天，填 0 永久保留）。',
+    command_prefix: '如果和其他插件的 /主动状态、/约定列表 指令撞车了，在这里填一个前缀（如填「智语」），指令就会变成 /智语主动状态、/智语约定列表。',
+    group_proactive_placeholder: '第一版专注把私聊打磨到极致，此开关为占位开关（暂不生效）。后续群聊的三套待选方案：方案 A（推荐）：私聊全功能 + 群聊默认仅沉默破冰，群内约定设为可选开关（默认关），显式开启群约定后仅扫描提到/@机器人的对话段，并同步对该群请求级屏蔽 future_task 防双响；方案 B：群聊默认全量开启约定提取并屏蔽 future_task（功能全但大群费 Token 且易误抓玩笑话）；方案 C：群聊长期只做沉默破冰，不做群内约定提取。'
+  };
+
   let api = null;
   let schema = {};
   let defaults = {};
@@ -392,12 +458,19 @@
   function showSaveBanner(msg) {
     const el = document.getElementById('save-banner');
     if (!el) return;
-    el.innerHTML = `<span>✓ ${esc(msg)}</span><button class="btn sm" type="button" id="close-save-banner">知道了</button>`;
-    el.style.display = 'flex';
-    const cb = document.getElementById('close-save-banner');
-    if (cb) cb.onclick = () => { el.style.display = 'none'; };
-    clearTimeout(showSaveBanner._t);
-    showSaveBanner._t = setTimeout(() => { el.style.display = 'none'; }, 5500);
+    clearTimeout(showSaveBanner._fadeTimer);
+    clearTimeout(showSaveBanner._hideTimer);
+    el.textContent = `✓ ${String(msg || '配置已保存并立即生效！')}`;
+    el.style.display = 'block';
+    el.classList.remove('visible');
+    void el.offsetWidth;
+    el.classList.add('visible');
+    showSaveBanner._fadeTimer = setTimeout(() => {
+      el.classList.remove('visible');
+      showSaveBanner._hideTimer = setTimeout(() => {
+        el.style.display = 'none';
+      }, 600);
+    }, 2200);
   }
 
   function syncTopbarControls() {
@@ -545,7 +618,6 @@
       if (data && data.config) config = data.config;
       setDirty(false);
       showSaveBanner('配置已保存并立即生效！');
-      showToast('配置已保存并生效', 'ok');
       await refreshActiveTab();
     } catch (err) {
       showToast('保存失败：' + err.message, 'err', 4800);
@@ -930,6 +1002,7 @@
               : '<span class="badge">继承全局</span>'))
       : '';
 
+    const noteText = PLAIN_NOTES[key] || hint || '无额外说明';
     if (fullWidth) {
       return `
         <div class="setting-row full-row ${info.overridden ? 'overridden' : ''}">
@@ -938,13 +1011,17 @@
             ${hint ? `<div class="s-sub">${esc(hint)}</div>` : ''}
           </div>
           ${ctrlHtml}
+          <div class="s-help"><strong>大白话作用：</strong>${esc(noteText)}</div>
         </div>`;
     }
     return `
       <div class="setting-row ${info.overridden ? 'overridden' : ''}">
-        <div class="s-meta"><div class="s-title"><span>${esc(desc)}</span>${badge}</div></div>
+        <div class="s-meta">
+          <div class="s-title"><span>${esc(desc)}</span>${badge}</div>
+          ${hint ? `<div class="s-sub">${esc(hint)}</div>` : ''}
+        </div>
         <div>${ctrlHtml}</div>
-        <div class="s-help">${esc(hint || '无额外说明')}</div>
+        <div class="s-help"><strong>大白话作用：</strong>${esc(noteText)}</div>
       </div>`;
   }
 
@@ -993,6 +1070,11 @@
         </span>`).join('');
 
       bodyHtml = `
+        <div class="notice info">
+          <strong>新手第一步（大白话拆解）：</strong>
+          <span>① 先在下面勾选你想开启主动消息的真实好友（WebChat 临时网页测试对话已自动屏蔽）；</span>
+          <span>② 如果需要针对某个好友单独调不同节奏或换不同人设，点上面那排的对应好友按钮就能只改那一个，没改的项目自动继承「全局默认」。</span>
+        </div>
         <div class="card">
           <div class="card-hd">
             <div>
@@ -1038,6 +1120,11 @@
         : '';
 
       bodyHtml = `
+        <div class="notice info">
+          <strong>角色人设怎么配最划算（大白话拆解）：</strong>
+          <span>① <strong>最推荐</strong>：点一次「一键 AI 精炼」，把原人格里几千字的工具指令/防越狱规则洗掉，只留身份、作息、性格、口癖和称呼关系，以后每次主动说话又像本人又省大部分 Token；</span>
+          <span>② <strong>不差钱或短人设</strong>：点「直接导入原人格」原文搬进来；<strong>懒得配</strong>：下面留空，冷启动会自动透传好友当前人格不断档。</span>
+        </div>
         <div class="card">
           <div class="card-hd">
             <h3 style="margin:0;">一次性 AI 精炼角色档案 & 原人格导入</h3>
@@ -1087,11 +1174,21 @@
     } else if (activeCfgSub === 'delivery') {
       bodyHtml = `
         <div class="notice warn"><span>以下分段气泡、打字停顿、插话即停与语音选项<strong>仅作用于本插件发出的主动消息</strong>，绝不干涉你们平时的正常聊天。</span></div>
+        <div class="notice info">
+          <strong>输出与语音防打架说明（大白话拆解）：</strong>
+          <span>① 输出模式做了三选一互斥：平时用「纯文字」最稳；装了表情包或第三方 TTS（如 CloneTTS/BreezeTTS）就选「交给第三方插件加工」，多条气泡也只在最后一条触发一次防刷屏；用 AstrBot 自带语音就选「自带语音」；</span>
+          <span>② 写回主聊历史只写极简时间标记 + 干净正文，绝不会把几百字假系统提示词塞进你们的聊天记忆。</span>
+        </div>
         <div class="card"><div class="setting-list">
           ${['delivery_mode','tts_always_send_text','write_history','history_turns','segmentation_enabled','segment_max_bubbles','typing_delay_mode','typing_delay_min','typing_delay_max','interrupt_on_user_msg'].map((k) => renderSettingRow(k, activeRuleScope, false)).join('')}
         </div></div>`;
     } else {
       bodyHtml = `
+        <div class="notice info">
+          <strong>模型与清理机制（大白话拆解）：</strong>
+          <span>① 两个模型框都留空时，开箱即用自动跟着当前好友在 AstrBot 用的主聊模型走；想更省钱可以把「约定提取」单独换成便宜快的小模型；</span>
+          <span>② 后台数据自动按保留天数清理过期流水与统计，绝不会误删还没到期的待履约约定，也绝不碰 AstrBot 主聊数据库。</span>
+        </div>
         <div class="card"><div class="setting-list">
           ${['proactive_provider_id','proactive_fallback_provider_id','extract_provider_id','extract_fallback_provider_id','llm_timeout_seconds','auto_retries','message_retention_days','usage_retention_days'].map((k) => renderSettingRow(k, activeRuleScope, false)).join('')}
           ${activeRuleScope === '' ? renderSettingRow('session_overrides', '', true) : ''}
