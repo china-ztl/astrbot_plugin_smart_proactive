@@ -568,6 +568,8 @@ async def discover_known_sessions(
         if not clean or clean in seen or not is_private_scope(clean):
             return
         parts = clean.split(":", 2)
+        if parts[0].strip().lower() == "webchat":
+            return
         seen.add(clean)
         items.append({
             "scope": clean,

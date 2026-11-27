@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from delivery import (
     SYNTHETIC_EXTRA_KEY,
     deliver_proactive_messages,
+    discover_known_sessions,
     read_astrbot_history,
     write_proactive_history,
 )
@@ -263,6 +264,27 @@ class TestDelivery(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(ctx.conversations["s1"][-2]["content"], "[主动发起 · 约定回拨 07:00]")
         self.assertEqual(ctx.conversations["s1"][-1]["content"], "七点啦快起床")
+
+    def test_discover_known_sessions_filters_webchat(self) -> None:
+        rows = [
+            SimpleNamespace(user_id="webchat:FriendMessage:webchat!astrbot!abc", title="WebChat"),
+            SimpleNamespace(user_id="qq2:FriendMessage:1001", title="好友A"),
+            SimpleNamespace(user_id="qq2:GroupMessage:2002", title="群B"),
+        ]
+        cm = SimpleNamespace(
+            get_filtered_conversations=lambda **_kw: asyncio.sleep(0, result=(rows, 3))
+        )
+        ctx = SimpleNamespace(conversation_manager=cm)
+        found = asyncio.run(
+            discover_known_sessions(
+                ctx,
+                extra_scopes=["webchat:FriendMessage:extra", "qq:FriendMessage:3003"],
+                allowlist=["qq2:FriendMessage:1001"],
+            )
+        )
+        scopes = [x["scope"] for x in found]
+        self.assertEqual(scopes, ["qq2:FriendMessage:1001", "qq:FriendMessage:3003"])
+        self.assertTrue(found[0]["selected"])
 
 
 if __name__ == "__main__":
