@@ -4,7 +4,10 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from storage import Storage
+if __package__:
+    from .storage import Storage
+else:
+    from storage import Storage
 
 
 def _safe_int(val: Any) -> int:

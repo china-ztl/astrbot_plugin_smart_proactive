@@ -7,13 +7,22 @@ import re
 import time
 from typing import Any
 
-from prompts import (
-    COMMITMENT_EXTRACT_SYSTEM_PROMPT,
-    build_commitment_extract_prompt,
-    parse_commitment_extract_response,
-)
-from scope_config import resolve_zone
-from storage import Storage
+if __package__:
+    from .prompts import (
+        COMMITMENT_EXTRACT_SYSTEM_PROMPT,
+        build_commitment_extract_prompt,
+        parse_commitment_extract_response,
+    )
+    from .scope_config import resolve_zone
+    from .storage import Storage
+else:
+    from prompts import (
+        COMMITMENT_EXTRACT_SYSTEM_PROMPT,
+        build_commitment_extract_prompt,
+        parse_commitment_extract_response,
+    )
+    from scope_config import resolve_zone
+    from storage import Storage
 
 _UTC = timezone.utc
 _CLOCK_RE = re.compile(r"(\d{1,2}):(\d{2})")

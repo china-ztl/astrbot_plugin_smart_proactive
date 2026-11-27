@@ -9,20 +9,36 @@ import re
 import time
 from typing import Any
 
-from commitments import CommitmentManager
-from prompts import (
-    PROACTIVE_DEFAULT_SYSTEM_PROMPT,
-    build_proactive_prompt,
-    parse_proactive_response,
-)
-from scope_config import (
-    is_in_quiet_hours,
-    is_scope_enabled,
-    next_quiet_hours_end,
-    resolve_scope_config,
-    resolve_zone,
-)
-from storage import Storage
+if __package__:
+    from .commitments import CommitmentManager
+    from .prompts import (
+        PROACTIVE_DEFAULT_SYSTEM_PROMPT,
+        build_proactive_prompt,
+        parse_proactive_response,
+    )
+    from .scope_config import (
+        is_in_quiet_hours,
+        is_scope_enabled,
+        next_quiet_hours_end,
+        resolve_scope_config,
+        resolve_zone,
+    )
+    from .storage import Storage
+else:
+    from commitments import CommitmentManager
+    from prompts import (
+        PROACTIVE_DEFAULT_SYSTEM_PROMPT,
+        build_proactive_prompt,
+        parse_proactive_response,
+    )
+    from scope_config import (
+        is_in_quiet_hours,
+        is_scope_enabled,
+        next_quiet_hours_end,
+        resolve_scope_config,
+        resolve_zone,
+    )
+    from storage import Storage
 
 _UTC = timezone.utc
 
