@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import json
 from pathlib import Path
 import sys
 import unittest
@@ -112,14 +113,31 @@ class TestPrompts(unittest.TestCase):
         p_prompt = build_proactive_prompt(
             local_now=now_dt,
             track="routine",
-            recent_conversation=[{"role": "user", "time": "11-27 20:30", "text": "晚上好"}],
+            recent_conversation=[{"role": "user", "time": "今天 20:30", "text": "晚上好"}],
             in_quiet_hours=False,
             style_prompt="称呼对方小名",
             external_context={"energy": 80},
         )
+        self.assertIn("today_conversation", p_prompt)
+        self.assertIn("earlier_history_reference", p_prompt)
+        self.assertIn("last_real_chat", p_prompt)
+        self.assertIn("严禁脑补对方今天正在做的事", p_prompt)
+        self.assertIn("静态背景认知", p_prompt)
         self.assertIn("upcoming_commitments", p_prompt)
         self.assertIn("external_context", p_prompt)
         self.assertIn("称呼对方小名", p_prompt)
+
+        p_isolated = build_proactive_prompt(
+            local_now=now_dt,
+            track="routine",
+            recent_conversation=[],
+            earlier_conversation=[{"role": "user", "time": "昨天 21:00", "text": "打排位连赢三把"}],
+            last_real_chat="昨天 21:00（今天尚未聊过）",
+        )
+        payload_json = json.loads(p_isolated.split("背景数据（JSON，只读）：\n", 1)[1])
+        self.assertEqual(payload_json["today_conversation"], [])
+        self.assertEqual(payload_json["earlier_history_reference"][0]["text"], "打排位连赢三把")
+        self.assertEqual(payload_json["last_real_chat"], "昨天 21:00（今天尚未聊过）")
 
         persona_p = build_persona_extract_prompt(
             persona_name="测试角色",

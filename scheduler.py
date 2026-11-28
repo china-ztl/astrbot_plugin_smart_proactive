@@ -310,31 +310,112 @@ class ProactiveScheduler:
         chosen = eff_low if eff_high == eff_low else random.randint(eff_low, eff_high)
         return at + chosen * 60.0
 
-    async def _load_recent_conversation(self, scope: str, cfg: dict[str, Any], zone: Any) -> list[dict[str, str]]:
+    @staticmethod
+    def _format_relative_time(msg_dt: datetime, local_now: datetime) -> tuple[bool, str]:
+        day_diff = (local_now.date() - msg_dt.date()).days
+        if day_diff == 0:
+            return True, f"今天 {msg_dt.strftime('%H:%M')}"
+        if day_diff == 1:
+            return False, f"昨天 {msg_dt.strftime('%H:%M')}"
+        if day_diff > 1:
+            return False, f"{msg_dt.strftime('%m-%d %H:%M')} ({day_diff}天前)"
+        return True, msg_dt.strftime("%Y-%m-%d %H:%M")
+
+    async def _load_conversation_context(
+        self,
+        scope: str,
+        cfg: dict[str, Any],
+        zone: Any,
+        local_now: datetime,
+    ) -> dict[str, Any]:
+        """Load timestamped local history split into today vs earlier, supplementing with deduped AstrBot history."""
         limit = int(cfg.get("history_turns", 16))
-        if limit <= 0:
-            return []
-        if self._history_reader is not None:
-            try:
-                rows = await self._history_reader(scope, limit)
-                if rows:
-                    return list(rows)[-limit:]
-            except Exception:
-                pass
+        now_ts = local_now.timestamp()
         with self.storage.connect() as db:
-            rows = db.execute(
-                """
-                SELECT role, text, at FROM chat_messages
-                WHERE scope=? AND TRIM(text)!=''
-                ORDER BY id DESC LIMIT ?
-                """,
-                (scope, limit),
-            ).fetchall()
-        out = []
-        for r in reversed(rows):
-            local_t = datetime.fromtimestamp(float(r["at"]), tz=_UTC).astimezone(zone).strftime("%m-%d %H:%M")
-            out.append({"role": r["role"], "time": local_t, "text": str(r["text"])[:360]})
-        return out
+            latest_real = self._latest_real_message(db, scope, now_ts)
+            local_rows = (
+                db.execute(
+                    """
+                    SELECT role, text, at, source FROM chat_messages
+                    WHERE scope=? AND TRIM(text)!='' AND at<=?
+                    ORDER BY id DESC LIMIT ?
+                    """,
+                    (scope, now_ts, limit),
+                ).fetchall()
+                if limit > 0
+                else []
+            )
+
+        if latest_real is not None:
+            last_ts = float(latest_real["at"])
+            mins = max(0, int(round((now_ts - last_ts) / 60.0)))
+            last_dt = datetime.fromtimestamp(last_ts, tz=_UTC).astimezone(zone)
+            day_diff = (local_now.date() - last_dt.date()).days
+            if day_diff == 0:
+                last_real_chat = f"今天 {last_dt.strftime('%H:%M')}（距今约 {mins} 分钟）"
+            elif day_diff == 1:
+                last_real_chat = f"昨天 {last_dt.strftime('%H:%M')}（距今约 {max(1, mins // 60)} 小时，今天尚未聊过）"
+            elif day_diff > 1:
+                last_real_chat = f"{last_dt.strftime('%m-%d %H:%M')}（{day_diff}天前，今天尚未聊过）"
+            else:
+                last_real_chat = last_dt.strftime("%Y-%m-%d %H:%M")
+        else:
+            last_real_chat = "尚无近期带时间戳对话（今天尚未聊过）"
+
+        if limit <= 0:
+            return {"today": [], "earlier": [], "last_real_chat": last_real_chat}
+
+        today_rows: list[dict[str, Any]] = []
+        earlier_rows: list[dict[str, Any]] = []
+        seen_sigs: set[tuple[str, str]] = set()
+        for r in reversed(local_rows):
+            msg_dt = datetime.fromtimestamp(float(r["at"]), tz=_UTC).astimezone(zone)
+            is_today, label = self._format_relative_time(msg_dt, local_now)
+            txt = str(r["text"])[:360]
+            sig = (str(r["role"]), " ".join(txt[:120].split()))
+            seen_sigs.add(sig)
+            entry: dict[str, Any] = {"role": r["role"], "time": label, "text": txt}
+            if r["source"] == "proactive_reply":
+                entry["is_proactive"] = True
+            if is_today:
+                today_rows.append(entry)
+            else:
+                earlier_rows.append(entry)
+
+        remaining = limit - len(local_rows)
+        if remaining > 0 and self._history_reader is not None:
+            hist_rows: list[dict[str, Any]] = []
+            try:
+                hist_rows = list(await self._history_reader(scope, limit) or [])
+            except Exception:
+                hist_rows = []
+            extra_earlier: list[dict[str, Any]] = []
+            for item in hist_rows:
+                if not isinstance(item, dict):
+                    continue
+                role = str(item.get("role") or "")
+                txt = str(item.get("text") or "").strip()[:360]
+                if not role or not txt:
+                    continue
+                sig = (role, " ".join(txt[:120].split()))
+                if sig in seen_sigs:
+                    continue
+                seen_sigs.add(sig)
+                t_val = str(item.get("time") or "").strip()
+                extra_earlier.append({
+                    "role": role,
+                    "time": t_val or "更早历史(无精确日期，切勿当成今天刚发生的事)",
+                    "text": txt,
+                })
+            if extra_earlier:
+                earlier_rows = extra_earlier[-remaining:] + earlier_rows
+
+        return {"today": today_rows, "earlier": earlier_rows, "last_real_chat": last_real_chat}
+
+    async def _load_recent_conversation(self, scope: str, cfg: dict[str, Any], zone: Any) -> list[dict[str, str]]:
+        now_local = datetime.now(_UTC).astimezone(zone)
+        ctx = await self._load_conversation_context(scope, cfg, zone, now_local)
+        return [*ctx["earlier"], *ctx["today"]]
 
     async def _build_system_prompt(self, scope: str, cfg: dict[str, Any]) -> str:
         if not cfg.get("role_profile_enabled", True):
@@ -349,7 +430,8 @@ class ProactiveScheduler:
             return PROACTIVE_DEFAULT_SYSTEM_PROMPT
         return (
             f"{profile[:15000]}\n\n"
-            "【主动消息协议约束】无论角色背景如何，本次你必须严格按用户指令要求的 JSON 格式返回决策结果。"
+            "【主动消息协议约束】无论角色背景如何，本次你必须严格按用户指令要求的 JSON 格式返回决策结果；"
+            "档案中提到的对方平时爱好或生活习惯仅作长期背景参考，绝不可在对方今日未提及时脑补成今天正在发生的事。"
         )
 
     def _latest_real_message(self, db: Any, scope: str, at: float) -> Any:
@@ -611,12 +693,14 @@ class ProactiveScheduler:
         unans_before = int(state.get("unanswered_count") or 0)
 
         if dry_run:
-            recent_chat = await self._load_recent_conversation(scope, cfg, zone)
+            conv_ctx = await self._load_conversation_context(scope, cfg, zone, local_now)
             ext_ctx = await self._external_ctx(scope) if self._external_ctx else None
             prompt = build_proactive_prompt(
                 local_now=local_now,
                 track=track,
-                recent_conversation=recent_chat,
+                recent_conversation=conv_ctx["today"],
+                earlier_conversation=conv_ctx["earlier"],
+                last_real_chat=conv_ctx["last_real_chat"],
                 unanswered_count=unans_before,
                 due_commitment=due_commitment,
                 upcoming_commitments=upcoming_list if track == "routine" else None,
@@ -710,12 +794,14 @@ class ProactiveScheduler:
         dedup_days: int,
         manual_send: bool,
     ) -> dict[str, Any]:
-        recent_chat = await self._load_recent_conversation(scope, cfg, zone)
+        conv_ctx = await self._load_conversation_context(scope, cfg, zone, local_now)
         ext_ctx = await self._external_ctx(scope) if self._external_ctx else None
         prompt = build_proactive_prompt(
             local_now=local_now,
             track=track,
-            recent_conversation=recent_chat,
+            recent_conversation=conv_ctx["today"],
+            earlier_conversation=conv_ctx["earlier"],
+            last_real_chat=conv_ctx["last_real_chat"],
             unanswered_count=unans_before,
             due_commitment=due_commitment,
             upcoming_commitments=upcoming_list if track == "routine" else None,
@@ -874,7 +960,7 @@ class ProactiveScheduler:
                     scope,
                     actual_text,
                     track=track,
-                    local_time=local_now.strftime("%H:%M"),
+                    local_time=local_now.strftime("%m-%d %H:%M"),
                 )
             except Exception:
                 pass

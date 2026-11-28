@@ -272,6 +272,41 @@ class TestScheduler(unittest.TestCase):
         self.assertFalse(r_abort["ok"])
         self.assertIn("思考期间用户已发言", r_abort["reason"])
 
+    def test_hybrid_history_separates_today_and_earlier_untimed_astrbot_history(self) -> None:
+        async def fake_history_reader(_scope: str, _limit: int) -> list[dict]:
+            return [
+                {"role": "user", "text": "下午打排位输麻了"},
+                {"role": "user", "text": "刚到家"},
+            ]
+
+        self.sched._history_reader = fake_history_reader
+        today_1743 = datetime(2026, 11, 28, 17, 43, tzinfo=self.zone)
+        yesterday_2100 = datetime(2026, 11, 27, 21, 0, tzinfo=self.zone)
+        today_1610 = datetime(2026, 11, 28, 16, 10, tzinfo=self.zone)
+
+        self.sched.on_user_message(self.scope, "昨晚吃了火锅", now=yesterday_2100)
+        self.sched.on_user_message(self.scope, "刚到家", now=today_1610)
+
+        self.llm_reply_queue.append('{"should_send": true, "reason": "傍晚问候", "messages": ["快六点啦，晚上准备吃点啥"]}')
+        res = asyncio.run(self.sched.trigger_once(self.scope, dry_run=True, now=today_1743))
+        self.assertTrue(res["ok"])
+
+        prompt_text = self.llm_calls[-1]["prompt"]
+        payload = json.loads(prompt_text.split("背景数据（JSON，只读）：\n", 1)[1])
+
+        today_texts = [x["text"] for x in payload["today_conversation"]]
+        earlier_items = payload["earlier_history_reference"]
+        earlier_texts = [x["text"] for x in earlier_items]
+
+        self.assertEqual(today_texts, ["刚到家"])
+        self.assertTrue(payload["today_conversation"][0]["time"].startswith("今天 16:10"))
+        self.assertIn("昨晚吃了火锅", earlier_texts)
+        self.assertIn("下午打排位输麻了", earlier_texts)
+        self.assertNotIn("刚到家", earlier_texts)
+        untimed = next(x for x in earlier_items if x["text"] == "下午打排位输麻了")
+        self.assertIn("更早历史", untimed["time"])
+        self.assertIn("今天 16:10", payload["last_real_chat"])
+
 
 if __name__ == "__main__":
     unittest.main()
