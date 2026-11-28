@@ -131,6 +131,51 @@ def _is_admin_event(event: Any) -> bool:
     return str(getattr(event, "role", "") or "").lower() == "admin"
 
 
+def _is_real_user_private_message(event: Any) -> bool:
+    """Reject non-message notices (input_status/poke), requests, self-echoes, and empty events."""
+    sender_id = ""
+    self_id = ""
+    get_sender = getattr(event, "get_sender_id", None)
+    if callable(get_sender):
+        with suppress(Exception):
+            sender_id = str(get_sender() or "").strip()
+    get_self = getattr(event, "get_self_id", None)
+    if callable(get_self):
+        with suppress(Exception):
+            self_id = str(get_self() or "").strip()
+    if sender_id and self_id and sender_id == self_id:
+        return False
+
+    raw_msg = getattr(getattr(event, "message_obj", None), "raw_message", None)
+    if isinstance(raw_msg, Mapping):
+        post_type = str(raw_msg.get("post_type") or "").strip().lower()
+        if post_type and post_type != "message":
+            return False
+        if raw_msg.get("notice_type") or raw_msg.get("request_type") or raw_msg.get("meta_event_type"):
+            return False
+
+    text = ""
+    get_msg_str = getattr(event, "get_message_str", None)
+    if callable(get_msg_str):
+        with suppress(Exception):
+            text = (get_msg_str() or "").strip()
+    if text:
+        return True
+
+    segments: list[Any] = []
+    get_msgs = getattr(event, "get_messages", None)
+    if callable(get_msgs):
+        with suppress(Exception):
+            segments = list(get_msgs() or [])
+    else:
+        segments = list(getattr(getattr(event, "message_obj", None), "message", None) or [])
+
+    if not segments:
+        return False
+    non_chat_types = {"Poke", "Shake"}
+    return any(type(seg).__name__ not in non_chat_types for seg in segments)
+
+
 def _validate_and_normalize_settings(payload: Any, schema: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(payload, Mapping):
         raise ValueError("配置请求体必须是 JSON 对象")
@@ -454,6 +499,8 @@ class SmartProactivePlugin(Star):
             return
         scope = str(getattr(event, "unified_msg_origin", "") or "")
         if not is_private_scope(scope):
+            return
+        if not _is_real_user_private_message(event):
             return
 
         text = (event.get_message_str() or "").strip()

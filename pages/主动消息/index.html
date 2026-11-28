@@ -1616,7 +1616,24 @@
     });
 
     const refBtn = document.getElementById('btn-refresh-sessions');
-    if (refBtn) refBtn.onclick = async () => { await loadSessions(); syncTopbarControls(); renderRules(); showToast('已刷新好友会话列表', 'ok'); };
+    if (refBtn) refBtn.onclick = async () => {
+      const orig = refBtn.textContent;
+      refBtn.disabled = true;
+      refBtn.textContent = '刷新中…';
+      try {
+        await loadSessions();
+        syncTopbarControls();
+        renderRules();
+        showToast('已刷新好友会话列表', 'ok');
+      } catch (e) {
+        showToast('刷新会话失败：' + e.message, 'err', 4200);
+      } finally {
+        if (refBtn.isConnected) {
+          refBtn.disabled = false;
+          refBtn.textContent = orig;
+        }
+      }
+    };
     const addBtn = document.getElementById('btn-add-umo');
     if (addBtn) addBtn.onclick = () => {
       let val = document.getElementById('manual-umo-input').value.trim();
@@ -1981,7 +1998,26 @@
       syncTopbarControls();
       document.querySelectorAll('.tab-btn').forEach((b) => { b.onclick = () => switchTab(b.getAttribute('data-tab')); });
       document.getElementById('btn-save-all').onclick = saveAllConfig;
-      document.getElementById('btn-refresh-all').onclick = () => refreshActiveTab({ refreshMeta: true }).catch((e) => showToast('刷新失败：' + e.message, 'err'));
+      const refreshAllBtn = document.getElementById('btn-refresh-all');
+      refreshAllBtn.onclick = async () => {
+        if (refreshAllBtn.disabled) return;
+        refreshAllBtn.disabled = true;
+        refreshAllBtn.textContent = '刷新中…';
+        try {
+          await refreshActiveTab({ refreshMeta: true });
+          const now = new Date();
+          const hh = String(now.getHours()).padStart(2, '0');
+          const mm = String(now.getMinutes()).padStart(2, '0');
+          const ss = String(now.getSeconds()).padStart(2, '0');
+          const ts = `${hh}:${mm}:${ss}`;
+          showSaveBanner(dirty ? `实时状态已刷新（${ts}，未保存修改已保留）` : `状态已刷新（${ts}）`);
+        } catch (e) {
+          showToast('刷新失败：' + e.message, 'err', 4200);
+        } finally {
+          refreshAllBtn.disabled = false;
+          refreshAllBtn.textContent = '刷新状态';
+        }
+      };
       await refreshActiveTab();
     } catch (err) {
       document.getElementById('app').innerHTML = `<div class="notice err"><span>无法加载控制台：${esc(err && err.message ? err.message : String(err))}</span></div>`;
