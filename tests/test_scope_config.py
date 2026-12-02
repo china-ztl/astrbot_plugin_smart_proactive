@@ -74,7 +74,8 @@ class TestScopeConfig(unittest.TestCase):
         self.assertIn(f"name: {PLUGIN_NAME}", meta_text)
         self.assertIn("display_name: 主动消息（真人感，不机械）", meta_text)
         self.assertIn(f"version: {PLUGIN_VERSION}", meta_text)
-        self.assertIn("author: 佚名", meta_text)
+        self.assertIn("author: china-ztl", meta_text)
+        self.assertIn("repo: https://github.com/china-ztl/astrbot_plugin_smart_proactive", meta_text)
 
         schema = load_schema()
         defaults = schema_defaults()

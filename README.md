@@ -1,6 +1,6 @@
 # 主动消息（真人感，不机械）
 
-> 包名：`astrbot_plugin_smart_proactive` ｜ 作者：佚名 ｜ 要求 AstrBot `>= 4.29.4` ｜ 问题反馈 QQ：`164300580`
+> 包名：`astrbot_plugin_smart_proactive` ｜ 作者：china-ztl ｜ 要求 AstrBot `>= 4.29.4` ｜ 问题反馈 QQ：`164300580`
 >
 > 🤖 **让 AI 帮你配置？** 直接把仓库里的 [AI 助手专用配置与排障说明书（AI_SETUP_GUIDE.md）](./AI_SETUP_GUIDE.md) 发给你的 AI 助手，它就能一步步帮你配好并排查问题。
 
