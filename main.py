@@ -361,54 +361,75 @@ class SmartProactivePlugin(Star):
             return ""
         return f"{pid}:FriendMessage:{admins[0]}"
 
-    def _reset_deleted_provider_to_default(
-        self,
-        *,
-        scope: str,
-        field_keys: tuple[str, ...],
-        missing_pid: str,
-    ) -> bool:
-        """Reset a deleted provider ID back to default (`""`) in overrides & root config and persist."""
-        if not missing_pid or not field_keys:
-            return False
-        changed = False
+    def _sweep_all_deleted_providers(self, active_ids: set[str]) -> list[str]:
+        """Sweep all 5 provider slots (global + all session overrides) and reset every deleted model to `""`."""
+        if not active_ids:
+            return []
+        provider_keys = (
+            "proactive_provider_id",
+            "proactive_fallback_provider_id",
+            "extract_provider_id",
+            "extract_fallback_provider_id",
+            "persona_extract_provider_id",
+        )
         root_cfg = self._root_config()
         overrides = parse_session_overrides(root_cfg.get("session_overrides"))
-        if scope and scope in overrides and isinstance(overrides[scope], dict):
-            ov = dict(overrides[scope])
-            ov_changed = False
-            for k in field_keys:
-                if str(ov.get(k) or "").strip() == missing_pid:
-                    ov.pop(k, None)
-                    ov_changed = True
-            if ov_changed:
-                if ov:
-                    overrides[scope] = ov
-                else:
-                    overrides.pop(scope, None)
-                self.config["session_overrides"] = json.dumps(overrides, ensure_ascii=False)
+        removed_models: list[str] = []
+        seen_removed: set[str] = set()
+        changed = False
+        ov_any_changed = False
+
+        def _mark_removed(pid: str) -> None:
+            if pid and pid not in seen_removed:
+                seen_removed.add(pid)
+                removed_models.append(pid)
+
+        for k in provider_keys:
+            val = str(root_cfg.get(k) or "").strip()
+            if val and val not in active_ids:
+                self.config[k] = ""
+                _mark_removed(val)
                 changed = True
 
-        for k in field_keys:
-            if str(root_cfg.get(k) or "").strip() == missing_pid:
-                self.config[k] = ""
-                changed = True
+        for sc in list(overrides.keys()):
+            ov = overrides.get(sc)
+            if not isinstance(ov, dict):
+                continue
+            ov_copy = dict(ov)
+            sc_changed = False
+            for k in provider_keys:
+                val = str(ov_copy.get(k) or "").strip()
+                if val and val not in active_ids:
+                    ov_copy.pop(k, None)
+                    _mark_removed(val)
+                    sc_changed = True
+            if sc_changed:
+                ov_any_changed = True
+                if ov_copy:
+                    overrides[sc] = ov_copy
+                else:
+                    overrides.pop(sc, None)
+
+        if ov_any_changed:
+            self.config["session_overrides"] = json.dumps(overrides, ensure_ascii=False)
+            changed = True
 
         if changed and hasattr(self.config, "save_config"):
             with suppress(Exception):
                 self.config.save_config()
-        return changed
+        return removed_models
 
-    async def _notify_missing_provider_once(
+    async def _notify_missing_providers_once(
         self,
         *,
         scope: str,
-        missing_pid: str,
+        missing_pids: list[str],
         fallback_pid: str,
         purpose: str,
-        is_fallback_slot: bool = False,
     ) -> bool:
-        """Send a single non-context QQ notice to ONE admin when a deleted model is auto-reset to default."""
+        """Send one non-context QQ notice to ONE admin summarizing all deleted models reset to default."""
+        if not missing_pids:
+            return False
         target_scope = self._pick_single_admin_scope(scope)
         if not target_scope:
             return False
@@ -420,13 +441,10 @@ class SmartProactivePlugin(Star):
         }
         p_label = purpose_labels.get(purpose, "后台任务")
         fb_label = fallback_pid or "当前会话默认主聊模型"
-        if is_fallback_slot:
-            action_desc = "已自动清空失效备用模型"
-        else:
-            action_desc = f"已自动为您切回默认主聊模型（{fb_label}）"
+        models_str = "、".join(missing_pids)
         notice_text = (
             "【主动消息系统提示】\n"
-            f"原配置中指定的模型「{missing_pid}」在 AstrBot 中已不存在，{action_desc}，本次（{p_label}）已无缝继续。\n"
+            f"检测到配置中指定的模型「{models_str}」在 AstrBot 中已不存在，已一次性全部自动切回默认设置（主聊模型：{fb_label}），本次（{p_label}）已无缝继续。\n"
             "之后将默认沿用当前设置，不再重复提醒；如需改用其他指定模型，可随时前往控制台「配置中心 → 模型与维护」重新选择。\n"
             "（此提示不进入对话上下文，不计入未回复）"
         )
@@ -434,7 +452,7 @@ class SmartProactivePlugin(Star):
             await self.context.send_message(target_scope, MessageChain([Plain(notice_text)]))
             return True
         except Exception as exc:
-            logger.warning("SmartProactive failed to notify admin about missing provider %s: %s", missing_pid, type(exc).__name__)
+            logger.warning("SmartProactive failed to notify admin about missing providers %s: %s", models_str, type(exc).__name__)
             return False
 
     async def _call_llm(
@@ -452,76 +470,45 @@ class SmartProactivePlugin(Star):
         if purpose == "commitment_extract":
             primary = eff.get("extract_provider_id") or eff.get("proactive_provider_id") or ""
             fallback = eff.get("extract_fallback_provider_id") or eff.get("proactive_fallback_provider_id") or ""
-            primary_keys = ("extract_provider_id", "proactive_provider_id")
-            fallback_keys = ("extract_fallback_provider_id", "proactive_fallback_provider_id")
         elif purpose == "persona_extract":
             primary = (provider_override or "").strip() or eff.get("persona_extract_provider_id") or eff.get("proactive_provider_id") or ""
             fallback = eff.get("proactive_fallback_provider_id") or ""
-            primary_keys = ("persona_extract_provider_id", "proactive_provider_id")
-            fallback_keys = ("proactive_fallback_provider_id",)
         else:
             primary = eff.get("proactive_provider_id") or ""
             fallback = eff.get("proactive_fallback_provider_id") or ""
-            primary_keys = ("proactive_provider_id",)
-            fallback_keys = ("proactive_fallback_provider_id",)
 
-        all_provider_keys = (
-            "proactive_provider_id",
-            "proactive_fallback_provider_id",
-            "extract_provider_id",
-            "extract_fallback_provider_id",
-            "persona_extract_provider_id",
-        )
         active_ids = self._active_provider_ids()
         if active_ids:
-            notified_in_call: set[str] = set()
-            if primary and primary not in active_ids:
-                missing_primary = primary
+            primary_dead = bool(primary and primary not in active_ids)
+            fallback_dead = bool(fallback and fallback not in active_ids)
+            if primary_dead or fallback_dead:
+                removed_models = self._sweep_all_deleted_providers(active_ids)
+                if primary_dead and primary not in removed_models:
+                    removed_models.insert(0, primary)
+                if fallback_dead and fallback not in removed_models:
+                    removed_models.append(fallback)
+
                 chat_pid = ""
                 if scope and hasattr(self.context, "get_current_chat_provider_id"):
                     with suppress(Exception):
                         chat_pid = str(await self.context.get_current_chat_provider_id(scope) or "")
+
+                if primary_dead:
+                    primary = chat_pid
+                if fallback_dead:
+                    fallback = ""
+
                 logger.warning(
-                    "SmartProactive configured provider %r not found in AstrBot; auto-resetting all matching slots to default chat provider %r",
-                    missing_primary,
+                    "SmartProactive swept deleted providers %s; reset to default (chat=%r)",
+                    removed_models,
                     chat_pid,
                 )
-                was_saved = self._reset_deleted_provider_to_default(
+                await self._notify_missing_providers_once(
                     scope=scope,
-                    field_keys=all_provider_keys,
-                    missing_pid=missing_primary,
+                    missing_pids=removed_models,
+                    fallback_pid=primary or chat_pid,
+                    purpose=purpose,
                 )
-                primary = chat_pid
-                if was_saved or (provider_override and provider_override.strip() == missing_primary):
-                    notified_in_call.add(missing_primary)
-                    await self._notify_missing_provider_once(
-                        scope=scope,
-                        missing_pid=missing_primary,
-                        fallback_pid=chat_pid,
-                        purpose=purpose,
-                        is_fallback_slot=False,
-                    )
-            if fallback and fallback not in active_ids:
-                missing_fb = fallback
-                logger.warning(
-                    "SmartProactive configured fallback provider %r not found in AstrBot; auto-clearing to default",
-                    missing_fb,
-                )
-                was_saved_fb = self._reset_deleted_provider_to_default(
-                    scope=scope,
-                    field_keys=all_provider_keys,
-                    missing_pid=missing_fb,
-                )
-                fallback = ""
-                if was_saved_fb and missing_fb not in notified_in_call:
-                    notified_in_call.add(missing_fb)
-                    await self._notify_missing_provider_once(
-                        scope=scope,
-                        missing_pid=missing_fb,
-                        fallback_pid=primary,
-                        purpose=purpose,
-                        is_fallback_slot=True,
-                    )
 
         if not primary and scope and hasattr(self.context, "get_current_chat_provider_id"):
             with suppress(Exception):

@@ -838,20 +838,24 @@ class E2EAcceptanceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("开启", ev_prefixed.replies[0])
 
     async def test_09_deleted_model_fallback_single_admin_notice_and_sync_error_guard(self):
-        # 1) Configure a deleted provider ID not in active provider_insts
+        # 1) Configure TWO different deleted models + one valid model -> sweeping clears BOTH deleted models in ONE shot while keeping the valid one!
         self.cfg["proactive_provider_id"] = "deleted/old-model"
+        self.cfg["extract_provider_id"] = "deleted/other-dead-model"
+        self.cfg["persona_extract_provider_id"] = "backup/model-2"
         save_before = self.cfg.save_calls
         self.plugin.scheduler.on_user_message(self.scope_b1, "晚上在看书呢", now=time.time() - 5000)
 
         # Trigger proactive on non-admin friend scope_b1 (10001)
         res = await self.plugin.scheduler.trigger_once(self.scope_b1, dry_run=False)
         self.assertTrue(res["ok"])
-        # Seamlessly fell back to session chat provider 'fast/model-1' AND auto-reset config to default ""!
+        # Seamlessly fell back to session chat provider 'fast/model-1' AND auto-reset ALL deleted models while preserving valid model!
         self.assertEqual(self.llm_calls[-1]["pid"], "fast/model-1")
         self.assertEqual(self.cfg["proactive_provider_id"], "")
+        self.assertEqual(self.cfg["extract_provider_id"], "")
+        self.assertEqual(self.cfg["persona_extract_provider_id"], "backup/model-2")
         self.assertGreater(self.cfg.save_calls, save_before)
 
-        # Exactly ONE non-context notice sent ONLY to first admin (88881), NEVER to second admin (88882) or friend (10001)
+        # Exactly ONE non-context notice sent ONLY to first admin (88881), listing BOTH swept dead models!
         admin1_scope = "botB:FriendMessage:88881"
         admin2_scope = "botB:FriendMessage:88882"
         admin1_msgs = [m for sc, m in self.ctx.sent_messages if sc == admin1_scope]
@@ -860,6 +864,7 @@ class E2EAcceptanceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(admin2_msgs), 0)
         notice_txt = "".join(getattr(p, "text", "") for p in admin1_msgs[0])
         self.assertIn("deleted/old-model", notice_txt)
+        self.assertIn("deleted/other-dead-model", notice_txt)
         self.assertIn("不进入对话上下文", notice_txt)
         self.assertNotIn("今日", notice_txt)
 
