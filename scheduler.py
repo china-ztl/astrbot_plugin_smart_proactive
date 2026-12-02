@@ -48,6 +48,36 @@ else:
 
 _UTC = timezone.utc
 
+
+def friendly_llm_error(exc: Exception) -> str:
+    """Translate raw LLM/network exceptions into clear, non-misleading Chinese messages."""
+    name = type(exc).__name__.lower()
+    detail = str(exc or "").lower()
+    joined = f"{name} {detail}"
+    if "timeout" in joined:
+        return "大模型响应超时，请稍后重试"
+    if "ratelimit" in joined or "429" in joined or "too many requests" in joined:
+        return "大模型触发频率限流，稍后自动恢复"
+    if "auth" in joined or "401" in joined or "api key" in joined:
+        return "大模型密钥鉴权失败，请检查模型配置"
+    if "connect" in joined or "network" in joined or "dns" in joined:
+        return "无法连接到大模型服务，请检查网络"
+    return "大模型调用失败，请检查模型配置或网络"
+
+
+def friendly_delivery_error(exc: Exception) -> str:
+    """Translate platform/QQ delivery exceptions into clear Chinese (never blaming the LLM)."""
+    name = type(exc).__name__.lower()
+    detail = str(exc or "").lower()
+    joined = f"{name} {detail}"
+    if "apinotavailable" in joined or "actionfailed" in joined or "offline" in joined:
+        return "QQ 聊天通道暂不可用，消息未能发出（非大模型问题，请检查 QQ/NapCat 连接）"
+    if "timeout" in joined:
+        return "QQ 聊天通道发送超时（非大模型问题，请检查 QQ/NapCat 状态）"
+    if "connect" in joined or "network" in joined:
+        return "QQ 聊天通道网络连接断开（非大模型问题）"
+    return "QQ 聊天通道发送失败（非大模型问题，请检查机器人在线状态）"
+
 _SLEEP_FAREWELL_RE = re.compile(
     r"(?:晚安安?|睡啦|先睡了|先睡啦|去睡了|去睡啦|也睡了|也睡啦|睡觉去了|睡觉去啦|睡觉啦|准备睡了|困死了.*睡|good\s*night|\bgn\b)",
     re.I,
@@ -721,7 +751,7 @@ class ProactiveScheduler:
                     max_tokens=512,
                 )
             except Exception as exc:
-                return {"ok": False, "dry_run": True, "status": "error", "message": f"模型调用失败：{type(exc).__name__}"}
+                return {"ok": False, "dry_run": True, "status": "error", "message": friendly_llm_error(exc)}
             dur_ms = int(round((time.monotonic() - t0) * 1000))
             parsed = parse_proactive_response(raw, max_bubbles=int(cfg.get("segment_max_bubbles", 4)))
             return {
@@ -823,7 +853,7 @@ class ProactiveScheduler:
             )
             parsed = parse_proactive_response(raw, max_bubbles=int(cfg.get("segment_max_bubbles", 4)))
         except Exception as exc:
-            err_msg = f"{type(exc).__name__}: {exc}"[:160]
+            err_msg = friendly_llm_error(exc)[:160]
             with self.storage.connect() as db:
                 db.execute("UPDATE proactive_runs SET state='gen_failed', reason=? WHERE id=?", (err_msg, row_id))
                 self._record_retry_failure(db, "proactive", scope, day, at, err_msg)
@@ -914,7 +944,7 @@ class ProactiveScheduler:
         try:
             deliv = await self._sender(scope, bubbles, cfg=cfg, track=track, commitment=due_commitment)
         except Exception as exc:
-            err_msg = f"发送异常：{type(exc).__name__}"
+            err_msg = friendly_delivery_error(exc)[:180]
             with self.storage.connect() as db:
                 db.execute("UPDATE proactive_runs SET state='failed', reason=? WHERE id=?", (err_msg, row_id))
             return {"ok": False, "status": "failed", "reason": err_msg}

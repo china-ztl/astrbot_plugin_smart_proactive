@@ -840,13 +840,16 @@ class E2EAcceptanceTests(unittest.IsolatedAsyncioTestCase):
     async def test_09_deleted_model_fallback_single_admin_notice_and_sync_error_guard(self):
         # 1) Configure a deleted provider ID not in active provider_insts
         self.cfg["proactive_provider_id"] = "deleted/old-model"
+        save_before = self.cfg.save_calls
         self.plugin.scheduler.on_user_message(self.scope_b1, "晚上在看书呢", now=time.time() - 5000)
 
         # Trigger proactive on non-admin friend scope_b1 (10001)
         res = await self.plugin.scheduler.trigger_once(self.scope_b1, dry_run=False)
         self.assertTrue(res["ok"])
-        # Seamlessly fell back to session chat provider 'fast/model-1'
+        # Seamlessly fell back to session chat provider 'fast/model-1' AND auto-reset config to default ""!
         self.assertEqual(self.llm_calls[-1]["pid"], "fast/model-1")
+        self.assertEqual(self.cfg["proactive_provider_id"], "")
+        self.assertGreater(self.cfg.save_calls, save_before)
 
         # Exactly ONE non-context notice sent ONLY to first admin (88881), NEVER to second admin (88882) or friend (10001)
         admin1_scope = "botB:FriendMessage:88881"
@@ -858,6 +861,7 @@ class E2EAcceptanceTests(unittest.IsolatedAsyncioTestCase):
         notice_txt = "".join(getattr(p, "text", "") for p in admin1_msgs[0])
         self.assertIn("deleted/old-model", notice_txt)
         self.assertIn("不进入对话上下文", notice_txt)
+        self.assertNotIn("今日", notice_txt)
 
         # Verify notice did NOT enter ConversationManager or admin's chat_messages or unanswered_count
         self.assertTrue(all("系统提示" not in a for _, _, a in self.ctx.conversation_manager.written_pairs))
@@ -866,12 +870,28 @@ class E2EAcceptanceTests(unittest.IsolatedAsyncioTestCase):
             admin_rows = db.execute("SELECT COUNT(*) FROM chat_messages WHERE scope=?", (admin1_scope,)).fetchone()[0]
         self.assertEqual(admin_rows, 0)
 
-        # 2) Second trigger on same day -> NO duplicate admin notice!
+        # 2) Subsequent calls -> NO repeat notice (config is now default "")
         await self.plugin.scheduler.trigger_once(self.scope_b1, dry_run=True)
-        admin1_msgs_after = [m for sc, m in self.ctx.sent_messages if sc == admin1_scope]
-        self.assertEqual(len(admin1_msgs_after), 1)
+        self.assertEqual(len([m for sc, m in self.ctx.sent_messages if sc == admin1_scope]), 1)
 
-        # 3) api_commitments_sync catches LLM timeout cleanly with friendly Chinese message
+        # 3) If user later picks ANOTHER model that also gets deleted -> auto-resets & sends ONE new notice!
+        self.cfg["proactive_provider_id"] = "deleted/second-model"
+        await self.plugin.scheduler.trigger_once(self.scope_b1, dry_run=True)
+        self.assertEqual(self.cfg["proactive_provider_id"], "")
+        self.assertEqual(len([m for sc, m in self.ctx.sent_messages if sc == admin1_scope]), 2)
+
+        # 4) Friendly delivery error completely hides raw 'ApiNotAvailable'
+        from scheduler import friendly_delivery_error
+
+        class ApiNotAvailable(Exception):
+            pass
+
+        msg_deliv = friendly_delivery_error(ApiNotAvailable())
+        self.assertNotIn("ApiNotAvailable", msg_deliv)
+        self.assertIn("QQ 聊天通道", msg_deliv)
+        self.assertIn("非大模型问题", msg_deliv)
+
+        # 5) api_commitments_sync catches LLM timeout cleanly with friendly Chinese message
         self.cfg["proactive_provider_id"] = "fast/model-1"
         self.cfg["auto_retries"] = 0
         self.llm_mode = "fail_primary_then_ok"
@@ -880,6 +900,7 @@ class E2EAcceptanceTests(unittest.IsolatedAsyncioTestCase):
             sync_err = await self.plugin.api_commitments_sync()
         self.assertEqual(sync_err["status"], "error")
         self.assertIn("超时", sync_err["message"])
+        self.assertNotIn("TimeoutError", sync_err["message"])
 
 
 if __name__ == "__main__":

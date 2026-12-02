@@ -32,7 +32,7 @@ if __package__:
         build_persona_extract_prompt,
         clean_message_text,
     )
-    from .scheduler import ProactiveScheduler
+    from .scheduler import ProactiveScheduler, friendly_llm_error
     from .scope_config import (
         PLUGIN_NAME,
         PLUGIN_VERSION,
@@ -69,7 +69,7 @@ else:
         build_persona_extract_prompt,
         clean_message_text,
     )
-    from scheduler import ProactiveScheduler
+    from scheduler import ProactiveScheduler, friendly_llm_error
     from scope_config import (
         PLUGIN_NAME,
         PLUGIN_VERSION,
@@ -261,7 +261,6 @@ class SmartProactivePlugin(Star):
         self.storage = Storage(self.data_dir)
         self.usage = UsageStats(self.storage)
         self._last_user_msg_monotonic: dict[str, float] = {}
-        self._missing_provider_notified: set[tuple[str, str]] = set()
         self._last_maintenance_ts = 0.0
         self.active = False
         self.bg: asyncio.Task[Any] | None = None
@@ -362,6 +361,44 @@ class SmartProactivePlugin(Star):
             return ""
         return f"{pid}:FriendMessage:{admins[0]}"
 
+    def _reset_deleted_provider_to_default(
+        self,
+        *,
+        scope: str,
+        field_keys: tuple[str, ...],
+        missing_pid: str,
+    ) -> bool:
+        """Reset a deleted provider ID back to default (`""`) in overrides & root config and persist."""
+        if not missing_pid or not field_keys:
+            return False
+        changed = False
+        root_cfg = self._root_config()
+        overrides = parse_session_overrides(root_cfg.get("session_overrides"))
+        if scope and scope in overrides and isinstance(overrides[scope], dict):
+            ov = dict(overrides[scope])
+            ov_changed = False
+            for k in field_keys:
+                if str(ov.get(k) or "").strip() == missing_pid:
+                    ov.pop(k, None)
+                    ov_changed = True
+            if ov_changed:
+                if ov:
+                    overrides[scope] = ov
+                else:
+                    overrides.pop(scope, None)
+                self.config["session_overrides"] = json.dumps(overrides, ensure_ascii=False)
+                changed = True
+
+        for k in field_keys:
+            if str(root_cfg.get(k) or "").strip() == missing_pid:
+                self.config[k] = ""
+                changed = True
+
+        if changed and hasattr(self.config, "save_config"):
+            with suppress(Exception):
+                self.config.save_config()
+        return changed
+
     async def _notify_missing_provider_once(
         self,
         *,
@@ -369,15 +406,9 @@ class SmartProactivePlugin(Star):
         missing_pid: str,
         fallback_pid: str,
         purpose: str,
+        is_fallback_slot: bool = False,
     ) -> bool:
-        """Send one non-context QQ notice to a single admin (at most once/day per deleted model)."""
-        zone = resolve_zone(self._root_config().get("timezone"))
-        day_key = datetime.now(_UTC).astimezone(zone).date().isoformat()
-        dedup_key = (missing_pid, day_key)
-        if dedup_key in self._missing_provider_notified:
-            return False
-        self._missing_provider_notified.add(dedup_key)
-
+        """Send a single non-context QQ notice to ONE admin when a deleted model is auto-reset to default."""
         target_scope = self._pick_single_admin_scope(scope)
         if not target_scope:
             return False
@@ -389,11 +420,15 @@ class SmartProactivePlugin(Star):
         }
         p_label = purpose_labels.get(purpose, "后台任务")
         fb_label = fallback_pid or "当前会话默认主聊模型"
+        if is_fallback_slot:
+            action_desc = "已自动清空失效备用模型"
+        else:
+            action_desc = f"已自动为您切回默认主聊模型（{fb_label}）"
         notice_text = (
             "【主动消息系统提示】\n"
-            f"配置中指定的模型「{missing_pid}」在 AstrBot 中已不存在，本次（{p_label}）已自动回退使用「{fb_label}」。\n"
-            "请抽空前往控制台「配置中心 → 模型与维护」重新选择，或改为自动跟随主聊模型。\n"
-            "（此提示不进入对话上下文，不计入未回复，今日仅向管理员提醒一次）"
+            f"原配置中指定的模型「{missing_pid}」在 AstrBot 中已不存在，{action_desc}，本次（{p_label}）已无缝继续。\n"
+            "之后将默认沿用当前设置，不再重复提醒；如需改用其他指定模型，可随时前往控制台「配置中心 → 模型与维护」重新选择。\n"
+            "（此提示不进入对话上下文，不计入未回复）"
         )
         try:
             await self.context.send_message(target_scope, MessageChain([Plain(notice_text)]))
@@ -417,15 +452,22 @@ class SmartProactivePlugin(Star):
         if purpose == "commitment_extract":
             primary = eff.get("extract_provider_id") or eff.get("proactive_provider_id") or ""
             fallback = eff.get("extract_fallback_provider_id") or eff.get("proactive_fallback_provider_id") or ""
+            primary_keys = ("extract_provider_id", "proactive_provider_id")
+            fallback_keys = ("extract_fallback_provider_id", "proactive_fallback_provider_id")
         elif purpose == "persona_extract":
             primary = (provider_override or "").strip() or eff.get("persona_extract_provider_id") or eff.get("proactive_provider_id") or ""
             fallback = eff.get("proactive_fallback_provider_id") or ""
+            primary_keys = ("persona_extract_provider_id", "proactive_provider_id")
+            fallback_keys = ("proactive_fallback_provider_id",)
         else:
             primary = eff.get("proactive_provider_id") or ""
             fallback = eff.get("proactive_fallback_provider_id") or ""
+            primary_keys = ("proactive_provider_id",)
+            fallback_keys = ("proactive_fallback_provider_id",)
 
         active_ids = self._active_provider_ids()
         if active_ids:
+            notified_in_call: set[str] = set()
             if primary and primary not in active_ids:
                 missing_primary = primary
                 chat_pid = ""
@@ -433,30 +475,46 @@ class SmartProactivePlugin(Star):
                     with suppress(Exception):
                         chat_pid = str(await self.context.get_current_chat_provider_id(scope) or "")
                 logger.warning(
-                    "SmartProactive configured provider %r not found in AstrBot; falling back to chat provider %r",
+                    "SmartProactive configured provider %r not found in AstrBot; auto-resetting to default chat provider %r",
                     missing_primary,
                     chat_pid,
                 )
-                primary = chat_pid
-                await self._notify_missing_provider_once(
+                was_saved = self._reset_deleted_provider_to_default(
                     scope=scope,
+                    field_keys=primary_keys,
                     missing_pid=missing_primary,
-                    fallback_pid=chat_pid,
-                    purpose=purpose,
                 )
+                primary = chat_pid
+                if was_saved or (provider_override and provider_override.strip() == missing_primary):
+                    notified_in_call.add(missing_primary)
+                    await self._notify_missing_provider_once(
+                        scope=scope,
+                        missing_pid=missing_primary,
+                        fallback_pid=chat_pid,
+                        purpose=purpose,
+                        is_fallback_slot=False,
+                    )
             if fallback and fallback not in active_ids:
                 missing_fb = fallback
                 logger.warning(
-                    "SmartProactive configured fallback provider %r not found in AstrBot; clearing stale fallback",
+                    "SmartProactive configured fallback provider %r not found in AstrBot; auto-clearing to default",
                     missing_fb,
                 )
-                fallback = ""
-                await self._notify_missing_provider_once(
+                was_saved_fb = self._reset_deleted_provider_to_default(
                     scope=scope,
+                    field_keys=fallback_keys,
                     missing_pid=missing_fb,
-                    fallback_pid=primary,
-                    purpose=purpose,
                 )
+                fallback = ""
+                if was_saved_fb and missing_fb not in notified_in_call:
+                    notified_in_call.add(missing_fb)
+                    await self._notify_missing_provider_once(
+                        scope=scope,
+                        missing_pid=missing_fb,
+                        fallback_pid=primary,
+                        purpose=purpose,
+                        is_fallback_slot=True,
+                    )
 
         if not primary and scope and hasattr(self.context, "get_current_chat_provider_id"):
             with suppress(Exception):
@@ -1001,11 +1059,8 @@ class SmartProactivePlugin(Star):
             return {"status": "error", "message": "请选择有效会话"}
         try:
             res = await self.commitments.sync_scope(selected, force=True)
-        except (TimeoutError, asyncio.TimeoutError):
-            return {"status": "error", "message": "扫描超时（提取模型响应超时，请稍后重试或换更快的提取模型）"}
         except Exception as exc:
-            err_name = type(exc).__name__
-            return {"status": "error", "message": f"扫描约定调用模型出错（{err_name}），请检查模型配置或网络"}
+            return {"status": "error", "message": f"约定扫描失败：{friendly_llm_error(exc)}"}
         return {"status": "ok" if res.get("ok") else "error", "message": res.get("summary", ""), "data": res}
 
     async def api_personas_list(self) -> dict[str, Any]:
@@ -1098,7 +1153,7 @@ class SmartProactivePlugin(Star):
                 provider_override=str(body.get("provider_id") or "").strip() or None,
             )
         except Exception as exc:
-            return {"status": "error", "message": f"调用精炼模型失败：{type(exc).__name__}"}
+            return {"status": "error", "message": f"精炼人设失败：{friendly_llm_error(exc)}"}
 
         cleaned = clean_message_text(profile)
         if not cleaned:

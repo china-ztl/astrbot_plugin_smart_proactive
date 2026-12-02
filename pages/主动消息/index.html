@@ -563,20 +563,56 @@
   function humanizeErrorReason(text) {
     const raw = String(text || '').trim();
     if (!raw) return '';
-    const notes = [
-      [/ApiNotAvailable/i, 'QQ 通道接口暂不可用（非大模型问题，请检查 QQ/NapCat 连接状态）'],
-      [/TimeoutError|ReadTimeout|ConnectTimeout/i, '大模型或网络响应超时'],
-      [/ClientConnectorError|ConnectionError|ConnectionResetError/i, '网络连接断开（请检查模型服务或 QQ 适配器）'],
-      [/RateLimitError|TooManyRequests|\b429\b/i, '触发模型频率限流，稍后自动恢复'],
-      [/AuthenticationError|Unauthorized|\b401\b/i, '模型 API Key 鉴权失败，请检查模型配置'],
-      [/EmptyCompletion/i, '模型返回内容为空（可能触发风控过滤或接口波动）']
-    ];
-    for (const [re, desc] of notes) {
-      if (re.test(raw) && !raw.includes('非大模型问题') && !raw.includes('响应超时') && !raw.includes('鉴权失败')) {
-        return `${raw}（${desc}）`;
-      }
+    if (/ApiNotAvailable|ActionFailed/i.test(raw)) {
+      return 'QQ 聊天通道暂不可用，消息未能发出（非大模型问题，请检查 QQ/NapCat 连接）';
+    }
+    if (/TimeoutError|ReadTimeout|ConnectTimeout/i.test(raw)) {
+      return raw.includes('发送') ? 'QQ 聊天通道发送超时（非大模型问题）' : '大模型响应超时，请稍后重试';
+    }
+    if (/ClientConnectorError|ConnectionError|ConnectionResetError/i.test(raw)) {
+      return raw.includes('发送') ? 'QQ 聊天通道网络连接断开（非大模型问题）' : '无法连接到大模型服务，请检查网络';
+    }
+    if (/RateLimitError|TooManyRequests|\b429\b/i.test(raw)) {
+      return '大模型触发频率限流，稍后自动恢复';
+    }
+    if (/AuthenticationError|Unauthorized|\b401\b/i.test(raw)) {
+      return '大模型密钥鉴权失败，请检查模型配置';
+    }
+    if (/EmptyCompletion/i.test(raw)) {
+      return '大模型返回内容为空（可能触发风控过滤或接口波动）';
     }
     return raw;
+  }
+
+  function runStateLabel(state) {
+    const map = {
+      sent: '已发送',
+      skipped: '已跳过',
+      failed: '发送失败',
+      gen_failed: '生成失败',
+      sending: '发送中',
+      reserved: '准备中'
+    };
+    return map[state] || String(state || '');
+  }
+
+  function usagePurposeLabel(purpose) {
+    const map = {
+      proactive_generate: '主动消息生成',
+      commitment_extract: '对话约定提取',
+      persona_extract: '角色档案精炼'
+    };
+    return map[purpose] || String(purpose || '');
+  }
+
+  function usageStatusLabel(status) {
+    const map = {
+      ok: '成功',
+      timeout: '模型超时',
+      empty: '返回为空',
+      error: '调用出错'
+    };
+    return map[status] || String(status || '');
   }
 
   function parseQuietBounds(qh) {
@@ -1198,7 +1234,7 @@
     const runsHtml = runs.length ? runs.map((r) => `
       <div class="cmt-item">
         <div class="row" style="justify-content:space-between;">
-          <span class="badge ${r.state === 'sent' ? 'ok' : (r.state === 'skipped' ? 'warn' : 'err')}">${esc(r.state)} · ${r.track === 'commitment' ? '约定' : '日常'}</span>
+          <span class="badge ${r.state === 'sent' ? 'ok' : (r.state === 'skipped' ? 'warn' : 'err')}">${esc(runStateLabel(r.state))} · ${r.track === 'commitment' ? '约定' : '日常'}</span>
           <span class="muted">${esc(r.time_str)}</span>
         </div>
         <div style="font-size:13px;">${esc(r.message || humanizeErrorReason(r.reason) || '无正文')}</div>
@@ -1520,20 +1556,12 @@
       const curStr = String(val == null ? '' : val).trim();
       const emptyLabel = PROVIDER_EMPTY_LABEL[key] || '（自动跟随当前好友的主聊模型）';
       const knownIds = new Set(providers.map((p) => p.id));
-      const isMissing = Boolean(curStr && providers.length > 0 && !knownIds.has(curStr));
+      const effectiveSelected = (curStr && (providers.length === 0 || knownIds.has(curStr))) ? curStr : '';
       const opts = [
-        `<option value="" ${curStr === '' ? 'selected' : ''}>${esc(emptyLabel)}</option>`,
-        ...providers.map((p) => `<option value="${esc(p.id)}" ${curStr === p.id ? 'selected' : ''}>${esc(p.id)}</option>`)
+        `<option value="" ${effectiveSelected === '' ? 'selected' : ''}>${esc(emptyLabel)}</option>`,
+        ...providers.map((p) => `<option value="${esc(p.id)}" ${effectiveSelected === p.id ? 'selected' : ''}>${esc(p.id)}</option>`)
       ];
-      if (isMissing) {
-        opts.push(`<option value="${esc(curStr)}" selected>⚠️ ${esc(curStr)}（已从 AstrBot 删除 · 将自动回退主聊模型）</option>`);
-      } else if (curStr && !knownIds.has(curStr)) {
-        opts.push(`<option value="${esc(curStr)}" selected>${esc(curStr)}（当前已保存）</option>`);
-      }
-      const warnBox = isMissing
-        ? `<div class="inline-warn">⚠️ 模型「${esc(curStr)}」在 AstrBot 中已不存在。后台运行时会自动回退至当前会话主聊模型（并仅向一位管理员发一次不入上下文的提醒）；建议改选上方可用模型或切回第一项。</div>`
-        : '';
-      ctrlHtml = `<select class="${isMissing ? 'select-warn' : ''}" data-cfg-key="${esc(key)}" ${disabledInScope ? 'disabled' : ''}>${opts.join('')}</select>${warnBox}`;
+      ctrlHtml = `<select data-cfg-key="${esc(key)}" ${disabledInScope ? 'disabled' : ''}>${opts.join('')}</select>`;
     } else if (key === 'persona_extract_target_chars') {
       const numVal = Number(val || 500);
       ctrlHtml = `
@@ -1973,7 +2001,7 @@
         <tr>
           <td style="white-space:nowrap;">${esc(r.time_str)}</td>
           <td>${esc(r.track === 'commitment' ? '约定回拨' : '日常主动')}</td>
-          <td><span class="badge ${r.state === 'sent' ? 'ok' : (r.state === 'skipped' ? 'warn' : 'err')}">${esc(r.state)}</span></td>
+          <td><span class="badge ${r.state === 'sent' ? 'ok' : (r.state === 'skipped' ? 'warn' : 'err')}">${esc(runStateLabel(r.state))}</span></td>
           <td>${esc(humanizeErrorReason(r.reason))}</td>
           <td>${esc(r.message)}</td>
         </tr>`).join('') : '<tr><td colspan="5" class="muted">暂无主动尝试记录</td></tr>';
@@ -2000,13 +2028,13 @@
     } else {
       const u = usageData || { calls: 0, ok_calls: 0, input_total: 0, input_cached: 0, output_tokens: 0, cache_hit_rate: 0, avg_latency_ms: 0, by_purpose: [], by_model: [], recent: [] };
       const hitPct = (Number(u.cache_hit_rate || 0) * 100).toFixed(1) + '%';
-      const purposeChips = (u.by_purpose || []).map((p) => `<span class="stat-chip"><span class="chip-name">${esc(p.purpose)}</span><span class="chip-cnt">×${p.calls}</span></span>`).join('');
+      const purposeChips = (u.by_purpose || []).map((p) => `<span class="stat-chip"><span class="chip-name">${esc(usagePurposeLabel(p.purpose))}</span><span class="chip-cnt">×${p.calls}</span></span>`).join('');
       const modelChips = (u.by_model || []).map((m) => `<span class="stat-chip"><span class="chip-name" title="${esc(m.model)}">${esc(m.model)}</span><span class="chip-cnt">×${m.calls}</span></span>`).join('');
       const recentRows = (u.recent || []).slice(0, 15).map((r) => `
         <tr>
-          <td>${esc(r.purpose)}</td>
+          <td>${esc(usagePurposeLabel(r.purpose))}</td>
           <td>${esc(r.model_name || r.provider_id || '默认')}</td>
-          <td><span class="badge ${r.status === 'ok' ? 'ok' : 'err'}">${esc(r.status)}</span></td>
+          <td><span class="badge ${r.status === 'ok' ? 'ok' : 'err'}">${esc(usageStatusLabel(r.status))}</span></td>
           <td>${r.input_other} / 缓存 ${r.input_cached}</td>
           <td>${r.output_tokens}</td>
           <td>${r.latency_ms}ms</td>
@@ -2035,7 +2063,7 @@
             <div class="kv"><div class="k">命中缓存（命中率）</div><div class="v">${u.input_cached}（${hitPct}）</div></div>
             <div class="kv"><div class="k">输出 Token / 均耗时</div><div class="v">${u.output_tokens} / ${u.avg_latency_ms}ms</div></div>
           </div>
-          <div class="muted" style="margin-top:8px;">口径说明：「模型调用成功率」仅统计大模型接口响应是否成功；若因 QQ 通道/适配器断线（如 ApiNotAvailable）导致消息未发出，请查看「发送与闭嘴日志」。</div>
+          <div class="muted" style="margin-top:8px;">口径说明：「模型调用成功率」仅统计大模型接口响应是否成功；若因 QQ 聊天通道断线导致消息未能发出，请查看「发送与闭嘴日志」。</div>
           <div class="muted" style="margin-top:8px;">按用途分布：</div>
           <div class="chip-wrap">${purposeChips || '<span class="muted">暂无</span>'}</div>
           <div class="muted" style="margin-top:8px;">按模型分布：</div>
