@@ -172,14 +172,16 @@
   "role_profile_source_id": {
     "type": "string",
     "default": "",
+    "invisible": true,
     "description": "角色档案来源的 AstrBot 人格 ID",
-    "hint": "用于检测主聊人格是否已切换，通常由控制台自动维护"
+    "hint": "用于检测主聊人格是否已切换，由系统自动维护"
   },
   "role_profile_source_hash": {
     "type": "string",
     "default": "",
+    "invisible": true,
     "description": "导入或提炼时的原人格文本指纹",
-    "hint": "用于检测原人格变更并弹出更新提醒，通常由控制台自动维护"
+    "hint": "用于检测原人格变更并弹出更新提醒，由系统自动维护"
   },
   "persona_extract_target_chars": {
     "type": "int",
