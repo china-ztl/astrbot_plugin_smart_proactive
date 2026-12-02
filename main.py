@@ -465,6 +465,13 @@ class SmartProactivePlugin(Star):
             primary_keys = ("proactive_provider_id",)
             fallback_keys = ("proactive_fallback_provider_id",)
 
+        all_provider_keys = (
+            "proactive_provider_id",
+            "proactive_fallback_provider_id",
+            "extract_provider_id",
+            "extract_fallback_provider_id",
+            "persona_extract_provider_id",
+        )
         active_ids = self._active_provider_ids()
         if active_ids:
             notified_in_call: set[str] = set()
@@ -475,13 +482,13 @@ class SmartProactivePlugin(Star):
                     with suppress(Exception):
                         chat_pid = str(await self.context.get_current_chat_provider_id(scope) or "")
                 logger.warning(
-                    "SmartProactive configured provider %r not found in AstrBot; auto-resetting to default chat provider %r",
+                    "SmartProactive configured provider %r not found in AstrBot; auto-resetting all matching slots to default chat provider %r",
                     missing_primary,
                     chat_pid,
                 )
                 was_saved = self._reset_deleted_provider_to_default(
                     scope=scope,
-                    field_keys=primary_keys,
+                    field_keys=all_provider_keys,
                     missing_pid=missing_primary,
                 )
                 primary = chat_pid
@@ -502,7 +509,7 @@ class SmartProactivePlugin(Star):
                 )
                 was_saved_fb = self._reset_deleted_provider_to_default(
                     scope=scope,
-                    field_keys=fallback_keys,
+                    field_keys=all_provider_keys,
                     missing_pid=missing_fb,
                 )
                 fallback = ""
