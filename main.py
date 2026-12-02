@@ -106,13 +106,16 @@ def _normalize_prefix(raw: Any) -> str:
     return _PREFIX_CLEAN_RE.sub("", raw.strip())[:16]
 
 
-def _match_command(text: str, prefix: str = "") -> tuple[str, str] | None:
+def _match_command(text: str, prefix: str = "", *, require_slash: bool = True) -> tuple[str, str] | None:
     if not isinstance(text, str):
         return None
     s = text.strip()
-    if not s.startswith("/"):
-        return None
-    body = s[1:].strip()
+    if require_slash:
+        if not s.startswith("/"):
+            return None
+        body = s[1:].strip()
+    else:
+        body = s[1:].strip() if s.startswith("/") else s
     if prefix:
         if not body.startswith(prefix):
             return None
@@ -120,6 +123,30 @@ def _match_command(text: str, prefix: str = "") -> tuple[str, str] | None:
     for cmd in _COMMAND_NAMES:
         if body == cmd or (body.startswith(cmd) and body[len(cmd)].isspace()):
             return cmd, body[len(cmd) :].strip()
+    return None
+
+
+def _match_event_command(event: Any, prefix: str = "") -> tuple[str, str] | None:
+    """Match slash commands even after AstrBot waking_check strips leading `/` from message_str."""
+    msg_text = ""
+    get_msg = getattr(event, "get_message_str", None)
+    if callable(get_msg):
+        with suppress(Exception):
+            msg_text = (get_msg() or "").strip()
+
+    raw_text = str(getattr(getattr(event, "message_obj", None), "message_str", "") or "").strip()
+
+    # 1) Direct slash match on either original raw text or current message_str
+    for cand in (raw_text, msg_text):
+        if cand:
+            hit = _match_command(cand, prefix, require_slash=True)
+            if hit is not None:
+                return hit
+
+    # 2) Custom wake prefix stripped by AstrBot waking_check (e.g. `/` or `!` removed)
+    is_wake = bool(getattr(event, "is_at_or_wake_command", False))
+    if is_wake and msg_text and raw_text and raw_text != msg_text:
+        return _match_command(msg_text, prefix, require_slash=False)
     return None
 
 
@@ -234,6 +261,7 @@ class SmartProactivePlugin(Star):
         self.storage = Storage(self.data_dir)
         self.usage = UsageStats(self.storage)
         self._last_user_msg_monotonic: dict[str, float] = {}
+        self._missing_provider_notified: set[tuple[str, str]] = set()
         self._last_maintenance_ts = 0.0
         self.active = False
         self.bg: asyncio.Task[Any] | None = None
@@ -293,6 +321,87 @@ class SmartProactivePlugin(Star):
     # ------------------------------------------------------------------
     # LLM routing, cold-start persona resolution & history adapters
     # ------------------------------------------------------------------
+    def _active_provider_ids(self) -> set[str]:
+        return {str(p.get("id") or "").strip() for p in self._list_providers_brief() if p.get("id")}
+
+    def _get_admin_ids(self) -> list[str]:
+        raw_cfg: Any = None
+        get_cfg = getattr(self.context, "get_config", None)
+        if callable(get_cfg):
+            with suppress(Exception):
+                raw_cfg = get_cfg()
+        if not isinstance(raw_cfg, Mapping):
+            raw_cfg = getattr(self.context, "astrbot_config", None) or getattr(self.context, "_config", None)
+        if not isinstance(raw_cfg, Mapping):
+            return []
+        raw_admins = raw_cfg.get("admins_id")
+        if not isinstance(raw_admins, (list, tuple, set)):
+            return []
+        out: list[str] = []
+        seen: set[str] = set()
+        for item in raw_admins:
+            s = str(item or "").strip()
+            if s and s not in seen:
+                seen.add(s)
+                out.append(s)
+        return out
+
+    def _pick_single_admin_scope(self, scope: str) -> str:
+        admins = self._get_admin_ids()
+        if not admins:
+            return ""
+        parts = str(scope or "").split(":", 2)
+        pid = parts[0].strip() if len(parts) == 3 else ""
+        uid = parts[2].strip() if len(parts) == 3 else ""
+        if pid and uid and uid in admins and is_private_scope(scope):
+            return scope
+        if not pid:
+            enabled_bots = configured_enabled_platforms(self._root_config())
+            pid = enabled_bots[0] if enabled_bots else ""
+        if not pid:
+            return ""
+        return f"{pid}:FriendMessage:{admins[0]}"
+
+    async def _notify_missing_provider_once(
+        self,
+        *,
+        scope: str,
+        missing_pid: str,
+        fallback_pid: str,
+        purpose: str,
+    ) -> bool:
+        """Send one non-context QQ notice to a single admin (at most once/day per deleted model)."""
+        zone = resolve_zone(self._root_config().get("timezone"))
+        day_key = datetime.now(_UTC).astimezone(zone).date().isoformat()
+        dedup_key = (missing_pid, day_key)
+        if dedup_key in self._missing_provider_notified:
+            return False
+        self._missing_provider_notified.add(dedup_key)
+
+        target_scope = self._pick_single_admin_scope(scope)
+        if not target_scope:
+            return False
+
+        purpose_labels = {
+            "proactive_generate": "主动消息生成",
+            "commitment_extract": "对话约定提取",
+            "persona_extract": "角色档案精炼",
+        }
+        p_label = purpose_labels.get(purpose, "后台任务")
+        fb_label = fallback_pid or "当前会话默认主聊模型"
+        notice_text = (
+            "【主动消息系统提示】\n"
+            f"配置中指定的模型「{missing_pid}」在 AstrBot 中已不存在，本次（{p_label}）已自动回退使用「{fb_label}」。\n"
+            "请抽空前往控制台「配置中心 → 模型与维护」重新选择，或改为自动跟随主聊模型。\n"
+            "（此提示不进入对话上下文，不计入未回复，今日仅向管理员提醒一次）"
+        )
+        try:
+            await self.context.send_message(target_scope, MessageChain([Plain(notice_text)]))
+            return True
+        except Exception as exc:
+            logger.warning("SmartProactive failed to notify admin about missing provider %s: %s", missing_pid, type(exc).__name__)
+            return False
+
     async def _call_llm(
         self,
         *,
@@ -314,6 +423,40 @@ class SmartProactivePlugin(Star):
         else:
             primary = eff.get("proactive_provider_id") or ""
             fallback = eff.get("proactive_fallback_provider_id") or ""
+
+        active_ids = self._active_provider_ids()
+        if active_ids:
+            if primary and primary not in active_ids:
+                missing_primary = primary
+                chat_pid = ""
+                if scope and hasattr(self.context, "get_current_chat_provider_id"):
+                    with suppress(Exception):
+                        chat_pid = str(await self.context.get_current_chat_provider_id(scope) or "")
+                logger.warning(
+                    "SmartProactive configured provider %r not found in AstrBot; falling back to chat provider %r",
+                    missing_primary,
+                    chat_pid,
+                )
+                primary = chat_pid
+                await self._notify_missing_provider_once(
+                    scope=scope,
+                    missing_pid=missing_primary,
+                    fallback_pid=chat_pid,
+                    purpose=purpose,
+                )
+            if fallback and fallback not in active_ids:
+                missing_fb = fallback
+                logger.warning(
+                    "SmartProactive configured fallback provider %r not found in AstrBot; clearing stale fallback",
+                    missing_fb,
+                )
+                fallback = ""
+                await self._notify_missing_provider_once(
+                    scope=scope,
+                    missing_pid=missing_fb,
+                    fallback_pid=primary,
+                    purpose=purpose,
+                )
 
         if not primary and scope and hasattr(self.context, "get_current_chat_provider_id"):
             with suppress(Exception):
@@ -493,7 +636,7 @@ class SmartProactivePlugin(Star):
     # ------------------------------------------------------------------
     # AstrBot event hooks & admin commands
     # ------------------------------------------------------------------
-    @filter.event_message_type(filter.EventMessageType.ALL)
+    @filter.event_message_type(filter.EventMessageType.ALL, priority=100)
     async def on_incoming_message(self, event: AstrMessageEvent) -> None:
         if event.get_extra(SYNTHETIC_EXTRA_KEY) or event.get_group_id():
             return
@@ -506,7 +649,7 @@ class SmartProactivePlugin(Star):
         text = (event.get_message_str() or "").strip()
         root_cfg = self._root_config()
         prefix = _normalize_prefix(root_cfg.get("command_prefix", ""))
-        matched = _match_command(text, prefix)
+        matched = _match_event_command(event, prefix)
         if matched is not None:
             await self._handle_command(event, scope, matched[0], matched[1])
             return
@@ -856,7 +999,13 @@ class SmartProactivePlugin(Star):
         selected = str((body or {}).get("scope") or "").strip() or (scopes[0] if len(scopes) == 1 else "")
         if not selected:
             return {"status": "error", "message": "请选择有效会话"}
-        res = await self.commitments.sync_scope(selected, force=True)
+        try:
+            res = await self.commitments.sync_scope(selected, force=True)
+        except (TimeoutError, asyncio.TimeoutError):
+            return {"status": "error", "message": "扫描超时（提取模型响应超时，请稍后重试或换更快的提取模型）"}
+        except Exception as exc:
+            err_name = type(exc).__name__
+            return {"status": "error", "message": f"扫描约定调用模型出错（{err_name}），请检查模型配置或网络"}
         return {"status": "ok" if res.get("ok") else "error", "message": res.get("summary", ""), "data": res}
 
     async def api_personas_list(self) -> dict[str, Any]:

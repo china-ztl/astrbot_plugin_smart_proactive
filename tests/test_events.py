@@ -198,6 +198,27 @@ class TestEventFiltering(unittest.TestCase):
         )
         self.assertEqual(storage.get_state(scope)["unanswered_count"], 0)
 
+    def test_match_event_command_after_astrbot_strips_slash(self) -> None:
+        from main import _match_event_command
+
+        # Simulate AstrBot waking_check stripping leading '/' from event.message_str while message_obj.message_str keeps it
+        ev_stripped = _FakeEvent(text="主动状态")
+        ev_stripped.message_obj.message_str = "/主动状态"
+        ev_stripped.is_at_or_wake_command = True
+        self.assertEqual(_match_event_command(ev_stripped), ("主动状态", ""))
+
+        # Custom wake prefix '!' stripped by AstrBot
+        ev_bang = _FakeEvent(text="约定列表")
+        ev_bang.message_obj.message_str = "!约定列表"
+        ev_bang.is_at_or_wake_command = True
+        self.assertEqual(_match_event_command(ev_bang), ("约定列表", ""))
+
+        # Plain chat without slash/wake prefix MUST NOT match command
+        ev_chat = _FakeEvent(text="主动状态")
+        ev_chat.message_obj.message_str = "主动状态"
+        ev_chat.is_at_or_wake_command = False
+        self.assertIsNone(_match_event_command(ev_chat))
+
 
 if __name__ == "__main__":
     unittest.main()

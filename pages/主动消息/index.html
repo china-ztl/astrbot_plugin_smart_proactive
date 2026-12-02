@@ -322,6 +322,24 @@
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
     th { color: var(--muted); font-weight: 600; background: #f8fafc; }
+
+    /* In-page confirmation modal (works inside AstrBot sandboxed iframe without allow-modals) */
+    .confirm-backdrop {
+      position: fixed; inset: 0; z-index: 120;
+      background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .confirm-card {
+      width: 100%; max-width: 420px; background: #fff; border-radius: 14px;
+      border: 1px solid var(--border-strong); box-shadow: 0 18px 48px rgba(15, 23, 42, 0.24);
+      padding: 20px 22px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .confirm-title { font-size: 16px; font-weight: 700; color: var(--text); margin: 0; }
+    .confirm-body { font-size: 13.5px; color: var(--muted); line-height: 1.6; white-space: pre-line; }
+    .confirm-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; }
+    select.select-warn { border-color: #f59e0b; background: #fffbeb; color: #92400e; }
+    .inline-warn { margin-top: 6px; padding: 6px 10px; border-radius: 8px; background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; font-size: 12px; line-height: 1.5; }
+    .inline-ok { margin-top: 6px; padding: 6px 10px; border-radius: 8px; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-size: 12px; line-height: 1.5; }
   </style>
 </head>
 <body>
@@ -342,6 +360,7 @@
     </div>
     <div class="top-actions">
       <button class="btn" id="btn-refresh-all" type="button">刷新状态</button>
+      <button class="btn" id="btn-discard-all" type="button" style="display:none;" title="撤销全部未保存修改，恢复上次保存状态">放弃修改</button>
       <button class="btn save-idle" id="btn-save-all" type="button" disabled>已保存</button>
     </div>
   </header>
@@ -362,6 +381,16 @@
   </main>
 
   <div id="toast" class="toast"></div>
+  <div id="confirm-modal" class="confirm-backdrop" style="display:none;" role="dialog" aria-modal="true">
+    <div class="confirm-card">
+      <h3 class="confirm-title" id="confirm-title">确认操作</h3>
+      <div class="confirm-body" id="confirm-body"></div>
+      <div class="confirm-actions">
+        <button class="btn" id="confirm-cancel" type="button">取消</button>
+        <button class="btn primary" id="confirm-ok" type="button">确认</button>
+      </div>
+    </div>
+  </div>
 
 <script>
 (() => {
@@ -531,6 +560,68 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
+  function humanizeErrorReason(text) {
+    const raw = String(text || '').trim();
+    if (!raw) return '';
+    const notes = [
+      [/ApiNotAvailable/i, 'QQ 通道接口暂不可用（非大模型问题，请检查 QQ/NapCat 连接状态）'],
+      [/TimeoutError|ReadTimeout|ConnectTimeout/i, '大模型或网络响应超时'],
+      [/ClientConnectorError|ConnectionError|ConnectionResetError/i, '网络连接断开（请检查模型服务或 QQ 适配器）'],
+      [/RateLimitError|TooManyRequests|\b429\b/i, '触发模型频率限流，稍后自动恢复'],
+      [/AuthenticationError|Unauthorized|\b401\b/i, '模型 API Key 鉴权失败，请检查模型配置'],
+      [/EmptyCompletion/i, '模型返回内容为空（可能触发风控过滤或接口波动）']
+    ];
+    for (const [re, desc] of notes) {
+      if (re.test(raw) && !raw.includes('非大模型问题') && !raw.includes('响应超时') && !raw.includes('鉴权失败')) {
+        return `${raw}（${desc}）`;
+      }
+    }
+    return raw;
+  }
+
+  function parseQuietBounds(qh) {
+    const s = String(qh || '').trim();
+    if (!s) return null;
+    const m = s.match(/^(\d{1,2}):(\d{2})\s*[-~～]\s*(\d{1,2}):(\d{2})$/);
+    if (!m) return null;
+    const sh = Number(m[1]), sm = Number(m[2]), eh = Number(m[3]), em = Number(m[4]);
+    if (sh > 23 || sm > 59 || eh > 23 || em > 59) return null;
+    const startM = sh * 60 + sm, endM = eh * 60 + em;
+    if (startM === endM) return null;
+    return { startM, endM, raw: s };
+  }
+
+  function inspectManualDueInQuiet(dueStr, minsStr, scope) {
+    const qh = String(getEffectiveValue('quiet_hours', scope || '').value || '').trim();
+    const bounds = parseQuietBounds(qh);
+    if (!bounds) return null;
+    let targetMins = null;
+    let hhmm = '';
+    const rawDue = String(dueStr || '').trim();
+    if (rawDue) {
+      const m = rawDue.match(/(?:^|\s|T)(\d{1,2}):(\d{2})(?::\d{2})?$/);
+      if (m) {
+        const h = Number(m[1]), mi = Number(m[2]);
+        if (h >= 0 && h <= 23 && mi >= 0 && mi <= 59) {
+          targetMins = h * 60 + mi;
+          hhmm = `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`;
+        }
+      }
+    } else if (String(minsStr || '').trim()) {
+      const addM = Number(minsStr);
+      if (Number.isFinite(addM) && addM > 0) {
+        const dt = new Date(Date.now() + addM * 60000);
+        targetMins = dt.getHours() * 60 + dt.getMinutes();
+        hhmm = `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+      }
+    }
+    if (targetMins === null) return null;
+    const inQuiet = bounds.startM < bounds.endM
+      ? (targetMins >= bounds.startM && targetMins < bounds.endM)
+      : (targetMins >= bounds.startM || targetMins < bounds.endM);
+    return { inQuiet, hhmm, quietHours: bounds.raw };
+  }
+
   function showToast(msg, kind, durationMs) {
     const el = document.getElementById('toast');
     el.textContent = String(msg || '');
@@ -555,6 +646,42 @@
         el.style.display = 'none';
       }, 600);
     }, 2200);
+  }
+
+  function showConfirmModal(opts) {
+    return new Promise((resolve) => {
+      const modal = document.getElementById('confirm-modal');
+      const titleEl = document.getElementById('confirm-title');
+      const bodyEl = document.getElementById('confirm-body');
+      const okBtn = document.getElementById('confirm-ok');
+      const cancelBtn = document.getElementById('confirm-cancel');
+      if (!modal || !okBtn || !cancelBtn) { resolve(true); return; }
+
+      titleEl.textContent = (opts && opts.title) || '确认操作';
+      bodyEl.textContent = (opts && opts.body) || '';
+      okBtn.textContent = (opts && opts.confirmText) || '确认';
+      okBtn.className = 'btn ' + ((opts && opts.confirmClass) || 'primary');
+      modal.style.display = 'flex';
+
+      let settled = false;
+      function close(val) {
+        if (settled) return;
+        settled = true;
+        modal.style.display = 'none';
+        document.removeEventListener('keydown', onKey);
+        okBtn.onclick = null;
+        cancelBtn.onclick = null;
+        modal.onclick = null;
+        resolve(val);
+      }
+      function onKey(e) {
+        if (e.key === 'Escape') close(false);
+      }
+      document.addEventListener('keydown', onKey);
+      okBtn.onclick = () => close(true);
+      cancelBtn.onclick = () => close(false);
+      modal.onclick = (e) => { if (e.target === modal) close(false); };
+    });
   }
 
   function scopeParts(umo) {
@@ -663,6 +790,12 @@
     const dirtyEl = document.getElementById('dirty-badge');
     if (dirtyEl) dirtyEl.style.display = dirty ? 'inline-flex' : 'none';
 
+    const discardBtn = document.getElementById('btn-discard-all');
+    if (discardBtn) {
+      discardBtn.style.display = dirty ? 'inline-flex' : 'none';
+      discardBtn.disabled = saving;
+    }
+
     const saveBtn = document.getElementById('btn-save-all');
     if (saveBtn) {
       if (saving) {
@@ -750,7 +883,9 @@
 
   function unwrapRes(res) {
     if (!res || typeof res !== 'object') throw new Error('接口返回格式无效');
-    if (res.status && res.status !== 'ok') throw new Error(res.message || '请求失败');
+    if (res.status === 'error' || res.ok === false) {
+      throw new Error(res.message || res.summary || res.reason || '请求失败');
+    }
     return res.data !== undefined ? res.data : res;
   }
 
@@ -1066,8 +1201,8 @@
           <span class="badge ${r.state === 'sent' ? 'ok' : (r.state === 'skipped' ? 'warn' : 'err')}">${esc(r.state)} · ${r.track === 'commitment' ? '约定' : '日常'}</span>
           <span class="muted">${esc(r.time_str)}</span>
         </div>
-        <div style="font-size:13px;">${esc(r.message || r.reason || '无正文')}</div>
-        ${r.message && r.reason ? `<div class="muted">理由：${esc(r.reason)}</div>` : ''}
+        <div style="font-size:13px;">${esc(r.message || humanizeErrorReason(r.reason) || '无正文')}</div>
+        ${r.message && r.reason ? `<div class="muted">理由：${esc(humanizeErrorReason(r.reason))}</div>` : ''}
       </div>`).join('') : '<div class="muted">暂无主动发送或闭嘴记录。</div>';
 
     el.innerHTML = `
@@ -1135,14 +1270,26 @@
         } catch (e) { showToast('试跑失败：' + e.message, 'err', 4500); renderRadar(); }
       });
     };
-    document.getElementById('btn-radar-send').onclick = function () {
-      if (!window.confirm(`确认向 ${ov.scope} 真实发送一条主动消息吗？`)) return;
+    document.getElementById('btn-radar-send').onclick = async function () {
+      const ok = await showConfirmModal({
+        title: '确认立即测试发送？',
+        body: `即将向 ${parts.platform ? parts.platform + ' · ' : ''}${parts.friendId} 真实发送一条主动消息。\n点击确认后会调用大模型生成并直接发送到对方聊天窗口。`,
+        confirmText: '确认发送',
+        confirmClass: 'ok'
+      });
+      if (!ok) return;
       runWithLiveTimer('radar_send', this, '发送中', noteEl, '正在生成并发送主动消息，已耗时', async () => {
         try {
-          await apiPost('proactive/trigger', { scope: ov.scope, dry_run: false });
-          showToast('已发送一条主动消息', 'ok');
+          const res = await apiPost('proactive/trigger', { scope: ov.scope, dry_run: false });
+          const sentBody = String((res && (res.text || res.message)) || '').trim();
+          const sentMsg = sentBody ? `已发送：${sentBody.slice(0, 32)}${sentBody.length > 32 ? '…' : ''}` : '已真实发送一条主动消息！';
+          showSaveBanner(sentMsg);
+          showToast('已真实发送一条主动消息', 'ok');
           await loadRadar();
-        } catch (e) { showToast('发送失败：' + e.message, 'err', 4500); await loadRadar(); }
+        } catch (e) {
+          showToast('发送失败：' + e.message, 'err', 5000);
+          await loadRadar();
+        }
       });
     };
     el.querySelectorAll('[data-rad-cmt]').forEach((btn) => {
@@ -1238,7 +1385,10 @@
             </div>
             <div class="setting-row">
               <div class="s-meta"><div class="s-title">免打扰穿透</div><div class="s-sub">夜间免打扰期间是否照常提醒</div></div>
-              <label class="row" style="cursor:pointer;"><input type="checkbox" id="add-cmt-bypass" /><span>🌙 免打扰时段仍会提醒</span></label>
+              <div>
+                <label class="row" style="cursor:pointer;"><input type="checkbox" id="add-cmt-bypass" /><span>🌙 免打扰时段仍会提醒</span></label>
+                <div id="add-cmt-quiet-hint" style="display:none;"></div>
+              </div>
               <div class="s-help">像早起叫醒闹钟建议勾选；普通聊天约定不勾选会在免打扰后自动顺延到天亮。</div>
             </div>
           </div>
@@ -1278,12 +1428,39 @@
       runWithLiveTimer('cmt_sync', this, '扫描中', noteEl, '正在分析对话约定，已耗时', async () => {
         try {
           const res = await apiPost('commitments/sync', { scope: activeCmtScope });
-          showToast(res.summary || '扫描完成', 'ok');
+          const msg = res.status === 'no_delta'
+            ? '暂无新增对话需要扫描'
+            : (res.status === 'busy' ? '后台正在扫描中，请稍候' : (res.summary || '扫描完成'));
+          showSaveBanner(msg);
+          showToast(msg, 'ok');
           await loadCommitments();
         } catch (e) { showToast('扫描失败：' + e.message, 'err'); await loadCommitments(); }
       });
     };
     const btnAdd = document.getElementById('btn-add-cmt');
+    const dueInput = document.getElementById('add-cmt-due');
+    const minsInput = document.getElementById('add-cmt-mins');
+    const bypassInput = document.getElementById('add-cmt-bypass');
+    const quietHintEl = document.getElementById('add-cmt-quiet-hint');
+    function updateAddQuietHint() {
+      if (!quietHintEl || !dueInput || !minsInput || !bypassInput) return;
+      const info = inspectManualDueInQuiet(dueInput.value, minsInput.value, activeCmtScope);
+      if (info && info.inQuiet) {
+        quietHintEl.style.display = 'block';
+        if (bypassInput.checked) {
+          quietHintEl.className = 'inline-ok';
+          quietHintEl.textContent = `🌙 已开启穿透：目标时间 ${info.hhmm} 落在免打扰（${info.quietHours}）内，到点仍会准时提醒。`;
+        } else {
+          quietHintEl.className = 'inline-warn';
+          quietHintEl.textContent = `⚠️ 目标时间 ${info.hhmm} 落在免打扰时段（${info.quietHours}）内：当前未勾选穿透，到点会自动顺延至天亮；如需准点叫醒请勾选上方选项。`;
+        }
+      } else {
+        quietHintEl.style.display = 'none';
+      }
+    }
+    if (dueInput) dueInput.oninput = updateAddQuietHint;
+    if (minsInput) minsInput.oninput = updateAddQuietHint;
+    if (bypassInput) bypassInput.onchange = updateAddQuietHint;
     if (btnAdd) btnAdd.onclick = async () => {
       const summary = document.getElementById('add-cmt-summary').value.trim();
       const due_iso = document.getElementById('add-cmt-due').value.trim();
@@ -1343,14 +1520,20 @@
       const curStr = String(val == null ? '' : val).trim();
       const emptyLabel = PROVIDER_EMPTY_LABEL[key] || '（自动跟随当前好友的主聊模型）';
       const knownIds = new Set(providers.map((p) => p.id));
+      const isMissing = Boolean(curStr && providers.length > 0 && !knownIds.has(curStr));
       const opts = [
         `<option value="" ${curStr === '' ? 'selected' : ''}>${esc(emptyLabel)}</option>`,
         ...providers.map((p) => `<option value="${esc(p.id)}" ${curStr === p.id ? 'selected' : ''}>${esc(p.id)}</option>`)
       ];
-      if (curStr && !knownIds.has(curStr)) {
-        opts.push(`<option value="${esc(curStr)}" selected>${esc(curStr)}（当前已保存，未在在线列表中）</option>`);
+      if (isMissing) {
+        opts.push(`<option value="${esc(curStr)}" selected>⚠️ ${esc(curStr)}（已从 AstrBot 删除 · 将自动回退主聊模型）</option>`);
+      } else if (curStr && !knownIds.has(curStr)) {
+        opts.push(`<option value="${esc(curStr)}" selected>${esc(curStr)}（当前已保存）</option>`);
       }
-      ctrlHtml = `<select data-cfg-key="${esc(key)}" ${disabledInScope ? 'disabled' : ''}>${opts.join('')}</select>`;
+      const warnBox = isMissing
+        ? `<div class="inline-warn">⚠️ 模型「${esc(curStr)}」在 AstrBot 中已不存在。后台运行时会自动回退至当前会话主聊模型（并仅向一位管理员发一次不入上下文的提醒）；建议改选上方可用模型或切回第一项。</div>`
+        : '';
+      ctrlHtml = `<select class="${isMissing ? 'select-warn' : ''}" data-cfg-key="${esc(key)}" ${disabledInScope ? 'disabled' : ''}>${opts.join('')}</select>${warnBox}`;
     } else if (key === 'persona_extract_target_chars') {
       const numVal = Number(val || 500);
       ctrlHtml = `
@@ -1791,7 +1974,7 @@
           <td style="white-space:nowrap;">${esc(r.time_str)}</td>
           <td>${esc(r.track === 'commitment' ? '约定回拨' : '日常主动')}</td>
           <td><span class="badge ${r.state === 'sent' ? 'ok' : (r.state === 'skipped' ? 'warn' : 'err')}">${esc(r.state)}</span></td>
-          <td>${esc(r.reason)}</td>
+          <td>${esc(humanizeErrorReason(r.reason))}</td>
           <td>${esc(r.message)}</td>
         </tr>`).join('') : '<tr><td colspan="5" class="muted">暂无主动尝试记录</td></tr>';
 
@@ -1847,11 +2030,12 @@
             </div>
           </div>
           <div class="kv-grid-4">
-            <div class="kv"><div class="k">总调用 / 成功</div><div class="v">${u.calls} / ${u.ok_calls}</div></div>
+            <div class="kv"><div class="k">模型调用成功 / 总计（模型调用成功率）</div><div class="v">${u.ok_calls} / ${u.calls}（${u.calls > 0 ? ((u.ok_calls / u.calls) * 100).toFixed(0) + '%' : '—'}）</div></div>
             <div class="kv"><div class="k">输入 Token（含缓存）</div><div class="v">${u.input_total}</div></div>
             <div class="kv"><div class="k">命中缓存（命中率）</div><div class="v">${u.input_cached}（${hitPct}）</div></div>
             <div class="kv"><div class="k">输出 Token / 均耗时</div><div class="v">${u.output_tokens} / ${u.avg_latency_ms}ms</div></div>
           </div>
+          <div class="muted" style="margin-top:8px;">口径说明：「模型调用成功率」仅统计大模型接口响应是否成功；若因 QQ 通道/适配器断线（如 ApiNotAvailable）导致消息未发出，请查看「发送与闭嘴日志」。</div>
           <div class="muted" style="margin-top:8px;">按用途分布：</div>
           <div class="chip-wrap">${purposeChips || '<span class="muted">暂无</span>'}</div>
           <div class="muted" style="margin-top:8px;">按模型分布：</div>
@@ -1889,8 +2073,15 @@
     if (dSel) dSel.onchange = async (e) => { usageDays = Number(e.target.value); await loadLogsAndUsage(); };
     const cBtn = document.getElementById('btn-usage-clear');
     if (cBtn) cBtn.onclick = async () => {
-      if (!window.confirm('确认清空全部 Token 统计日志？')) return;
+      const ok = await showConfirmModal({
+        title: '确认清空统计日志？',
+        body: '将清空全部历史 Token 消耗与缓存命中统计记录，不会影响聊天记录或插件配置。',
+        confirmText: '确认清空',
+        confirmClass: 'danger'
+      });
+      if (!ok) return;
       await apiPost('usage/clear', { days_older_than: 0 });
+      showSaveBanner('已清空 Token 统计日志');
       showToast('已清空统计日志', 'ok');
       await loadLogsAndUsage();
     };
@@ -1998,6 +2189,16 @@
       syncTopbarControls();
       document.querySelectorAll('.tab-btn').forEach((b) => { b.onclick = () => switchTab(b.getAttribute('data-tab')); });
       document.getElementById('btn-save-all').onclick = saveAllConfig;
+      const discardBtn = document.getElementById('btn-discard-all');
+      if (discardBtn) {
+        discardBtn.onclick = async () => {
+          if (!dirty || saving) return;
+          config = JSON.parse(JSON.stringify(savedConfigSnapshot));
+          setDirty(false);
+          await refreshActiveTab();
+          showSaveBanner('已放弃未保存修改，已恢复至上次保存状态');
+        };
+      }
       const refreshAllBtn = document.getElementById('btn-refresh-all');
       refreshAllBtn.onclick = async () => {
         if (refreshAllBtn.disabled) return;
