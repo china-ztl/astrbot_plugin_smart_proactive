@@ -5,6 +5,7 @@ import asyncio
 from collections.abc import Mapping
 from contextlib import suppress
 from datetime import datetime, timezone
+import inspect
 import json
 from pathlib import Path
 import re
@@ -626,29 +627,56 @@ class SmartProactivePlugin(Star):
         pm = getattr(self.context, "persona_manager", None)
         if pm is None:
             return None
-        conv_persona_id = None
-        cm = getattr(self.context, "conversation_manager", None)
-        if cm is not None and scope:
-            with suppress(Exception):
-                cid = await cm.get_curr_conversation_id(scope)
-                if cid:
-                    conv = await cm.get_conversation(scope, cid, create_if_not_exists=False)
-                    if conv is not None:
-                        conv_persona_id = getattr(conv, "persona_id", None)
         platform_name = scope.split(":", 1)[0] if scope and ":" in scope else ""
-        try:
-            selected_pid, persona, _, _ = await pm.resolve_selected_persona(
-                umo=scope or "",
-                conversation_persona_id=conv_persona_id,
-                platform_name=platform_name,
-            )
-            if isinstance(persona, dict) and str(persona.get("prompt") or "").strip():
-                name = str(persona.get("name") or selected_pid or "")
-                return {"id": name, "name": name, "prompt": str(persona.get("prompt") or "")}
-            if selected_pid and selected_pid != "[%None]":
-                return await self._read_persona_by_id(selected_pid)
-        except Exception as exc:
-            logger.debug("SmartProactive resolve_selected_persona(%s) failed: %s", scope, type(exc).__name__)
+        resolve_fn = getattr(pm, "resolve_selected_persona", None)
+        if callable(resolve_fn):
+            try:
+                params: Mapping[str, Any] = {}
+                with suppress(TypeError, ValueError):
+                    params = inspect.signature(resolve_fn).parameters
+                if "conversation_persona_id" in params:
+                    # AstrBot <= 4.29.x signature (accepts conversation_persona_id, returns 4-tuple)
+                    conv_persona_id = None
+                    cm = getattr(self.context, "conversation_manager", None)
+                    if cm is not None and scope:
+                        with suppress(Exception):
+                            cid = await cm.get_curr_conversation_id(scope)
+                            if cid:
+                                conv = await cm.get_conversation(scope, cid, create_if_not_exists=False)
+                                if conv is not None:
+                                    conv_persona_id = getattr(conv, "persona_id", None)
+                    res = await resolve_fn(
+                        umo=scope or "",
+                        conversation_persona_id=conv_persona_id,
+                        platform_name=platform_name,
+                    )
+                else:
+                    # AstrBot >= 4.30.0 signature (keyword-only umo & platform_name, returns 3-tuple)
+                    res = await resolve_fn(
+                        umo=scope or "",
+                        platform_name=platform_name,
+                    )
+                selected_pid = res[0] if isinstance(res, tuple) and len(res) >= 1 else None
+                persona = res[1] if isinstance(res, tuple) and len(res) >= 2 else None
+                if selected_pid == "[%None]":
+                    # Respect explicit "no persona" setting; never override with default persona.
+                    return None
+                if isinstance(persona, dict) and str(persona.get("prompt") or "").strip():
+                    name = str(persona.get("name") or selected_pid or "")
+                    return {"id": name, "name": name, "prompt": str(persona.get("prompt") or "")}
+                if selected_pid:
+                    resolved = await self._read_persona_by_id(selected_pid)
+                    if resolved:
+                        return resolved
+            except Exception as exc:
+                logger.debug("SmartProactive resolve_selected_persona(%s) failed: %s", scope, type(exc).__name__)
+        get_def = getattr(pm, "get_default_persona_v3", None)
+        if callable(get_def):
+            with suppress(Exception):
+                p = await get_def(scope or None)
+                if isinstance(p, dict) and str(p.get("prompt") or "").strip():
+                    name = str(p.get("name") or "")
+                    return {"id": name, "name": name, "prompt": str(p.get("prompt") or "")}
         return None
 
     async def _list_astrbot_personas(self) -> list[dict[str, Any]]:

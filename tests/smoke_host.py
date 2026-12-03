@@ -236,7 +236,7 @@ async def smoke(root: Path, source: Path) -> None:
 
 def main() -> None:
     source = Path(__file__).resolve().parents[1]
-    with TemporaryDirectory() as tmp:
+    with TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         root = Path(tmp)
         old_cwd = Path.cwd()
         sys.path.insert(0, str(root))

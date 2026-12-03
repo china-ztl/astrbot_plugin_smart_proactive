@@ -286,6 +286,33 @@ class TestDelivery(unittest.TestCase):
         self.assertEqual(scopes, ["qq2:FriendMessage:1001", "qq:FriendMessage:3003"])
         self.assertTrue(found[0]["selected"])
 
+    def test_write_proactive_history_retries_once_on_430_conflict(self) -> None:
+        class ConversationConflictError(RuntimeError):
+            pass
+
+        calls = {"n": 0}
+
+        class _ConflictOnceCM:
+            async def get_curr_conversation_id(self, scope: str):
+                return "cid-430"
+
+            async def add_message_pair(self, *, cid: str, user_message, assistant_message):
+                calls["n"] += 1
+                if calls["n"] == 1:
+                    raise ConversationConflictError("leaf mismatch")
+
+        ctx = SimpleNamespace(conversation_manager=_ConflictOnceCM())
+        ok = asyncio.run(
+            write_proactive_history(
+                ctx,
+                "s1",
+                "到点啦记得喝水",
+                msg_classes=(_UserSeg, _AssistantSeg, _TextPart),
+            )
+        )
+        self.assertTrue(ok)
+        self.assertEqual(calls["n"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -541,12 +541,21 @@ async def write_proactive_history(
         label = "约定回拨" if track == "commitment" else "日常主动"
         stamp = f" {local_time}" if local_time else ""
         marker = f"[主动发起 · {label}{stamp}]"
-        await cm.add_message_pair(
-            cid=cid,
-            user_message=UserMessageSegment(content=[TextPart(text=marker)]),
-            assistant_message=AssistantMessageSegment(content=[TextPart(text=clean_txt)]),
-        )
-        return True
+        for attempt in range(2):
+            try:
+                await cm.add_message_pair(
+                    cid=cid,
+                    user_message=UserMessageSegment(content=[TextPart(text=marker)]),
+                    assistant_message=AssistantMessageSegment(content=[TextPart(text=clean_txt)]),
+                )
+                return True
+            except Exception as exc:
+                # AstrBot 4.30+ event-sourcing store uses optimistic leaf locking; retry once on conflict.
+                if attempt == 0 and "conflict" in type(exc).__name__.lower():
+                    await asyncio.sleep(0.08)
+                    continue
+                raise
+        return False
     except Exception:
         return False
 

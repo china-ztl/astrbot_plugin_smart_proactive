@@ -907,6 +907,69 @@ class E2EAcceptanceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("超时", sync_err["message"])
         self.assertNotIn("TimeoutError", sync_err["message"])
 
+    async def test_10_astrbot_430_persona_signature_none_and_fallback(self):
+        """AstrBot 4.30.0 removed conversation_persona_id & returns 3-tuple; also respect [%None] & fallback."""
+        # 1) Simulate strict AstrBot 4.30.0 PersonaManager signature (keyword-only umo, platform_name -> 3-tuple)
+        class _AstrBot430PersonaManager:
+            def __init__(self, personas: dict[str, str], selected_pid: str | None):
+                self._personas = personas
+                self._selected_pid = selected_pid
+                self.personas_v3 = [{"name": k, "prompt": v} for k, v in personas.items()]
+                self.default_called = False
+
+            def get_persona_v3_by_id(self, pid: str):
+                if pid in self._personas:
+                    return {"name": pid, "prompt": self._personas[pid]}
+                return None
+
+            async def resolve_selected_persona(self, *, umo: str, platform_name: str):
+                if self._selected_pid == "[%None]":
+                    return ("[%None]", None, False)
+                if self._selected_pid and self._selected_pid in self._personas:
+                    return (
+                        self._selected_pid,
+                        {"name": self._selected_pid, "prompt": self._personas[self._selected_pid]},
+                        False,
+                    )
+                return (None, None, False)
+
+            async def get_default_persona_v3(self, umo=None):
+                self.default_called = True
+                return {"name": "fallback_role", "prompt": "这是兜底默认人格。"}
+
+        # 1a) Normal 4.30.0 resolution works end-to-end (cold start, personas API, raw import, AI extract)
+        self.ctx.persona_manager = _AstrBot430PersonaManager(
+            {"role_430": "你是4.30新版测试伙伴，自然口语化。"},
+            selected_pid="role_430",
+        )
+        cold = await self.plugin._resolve_cold_start_role_prompt(self.scope_b1, self.cfg)
+        self.assertIn("4.30新版测试伙伴", cold)
+        with patch.object(plugin_main, "request", _FakeRequest(query={"scope": self.scope_b1})):
+            r_list = await self.plugin.api_personas_list()
+        self.assertEqual(r_list["data"]["current"]["name"], "role_430")
+        with patch.object(plugin_main, "request", _FakeRequest(body={"scope": self.scope_b1})):
+            r_raw = await self.plugin.api_persona_raw()
+        self.assertEqual(r_raw["status"], "ok")
+        self.assertEqual(r_raw["data"]["source_persona_name"], "role_430")
+
+        # 1b) Explicit "[%None]" MUST return None and NOT erroneously fall back to get_default_persona_v3
+        pm_none = _AstrBot430PersonaManager(
+            {"role_430": "不应该被回退读取"},
+            selected_pid="[%None]",
+        )
+        self.ctx.persona_manager = pm_none
+        resolved_none = await self.plugin._resolve_session_persona(self.scope_b1)
+        self.assertIsNone(resolved_none)
+        self.assertFalse(pm_none.default_called)
+
+        # 1c) When resolve_selected_persona returns (None, None, False), fallback to get_default_persona_v3(umo)
+        pm_empty = _AstrBot430PersonaManager({}, selected_pid=None)
+        self.ctx.persona_manager = pm_empty
+        resolved_fb = await self.plugin._resolve_session_persona(self.scope_b1)
+        self.assertIsNotNone(resolved_fb)
+        self.assertEqual(resolved_fb["name"], "fallback_role")
+        self.assertTrue(pm_empty.default_called)
+
 
 if __name__ == "__main__":
     unittest.main()

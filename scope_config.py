@@ -11,7 +11,7 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 PLUGIN_NAME = "astrbot_plugin_smart_proactive"
-PLUGIN_VERSION = "v0.1.0"
+PLUGIN_VERSION = "v0.1.1"
 ASTRBOT_FUTURE_TASK_TOOL = "future_task"
 
 DELIVERY_MODES = ("plain", "decorating_hooks", "builtin_tts")

@@ -1,7 +1,13 @@
 name: astrbot_plugin_smart_proactive
 display_name: 主动消息（真人感，不机械）
 desc: 自动听懂聊天内容并按约定自然回拨的真人感主动消息插件：聊到“5分钟后喊我 / 吃完饭来找我 / 明早7点叫起床”自动记下并到点主动联系，改期或取消同步更新；兼顾日常随机窗、自主闭嘴权、免打扰三层穿透、夜间晚安静默、一键精炼人设与零端口网页控制台，干净不污染主聊上下文。有问题可联系 QQ：164300580
-version: v0.1.0
+version: v0.1.1
 author: china-ztl
 repo: https://github.com/china-ztl/astrbot_plugin_smart_proactive
 astrbot_version: ">=4.29.4"
+tags:
+  - proactive
+  - chat
+  - reminder
+  - companion
+  - schedule
